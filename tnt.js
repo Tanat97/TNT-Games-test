@@ -121,6 +121,75 @@
       p.onclose = function () { if (!open) return; open = false; c.emit('close'); };
       return function () { open = true; c.emit('open'); };
     };
+    /* ---------- otaqdakı oyunçular ----------
+       Hər tərəf öz profilini (uid + nikneym) gizli __tnt mesajı ilə göndərir, otağı yaradan siyahını hamıya paylayır.
+       Bu mesajlar oyuna çatmır. Siyahı oyunçuya toxunanda qısa profil və hədiyyə üçün lazımdır. */
+    var ros = {}, conns = [], alias = '', lastGift = 0;
+    var mine = function () { try { var u = window.parent.TNTMe(); return u && u.uid ? { uid: String(u.uid), nick: String(u.nick || ''), as: alias } : null; } catch (e) { return null; } };
+    var okP = function (p) { return p && typeof p.uid === 'string' && /^[\w-]{4,128}$/.test(p.uid) ? { uid: p.uid, nick: String(p.nick || '').slice(0, 40), as: String(p.as || '').slice(0, 40) } : null; };
+    var sendAll = function (m, not) { conns.forEach(function (x) { if (x !== not && x.c.open) try { x.raw(m); } catch (e) {} }); };
+    var share = function () { var l = conns.map(function (x) { return x.p; }).filter(Boolean), u = mine(); if (u) l.push(u); sendAll({ __tnt: 'all', l: l }); };
+    var hook = function (c, host) {
+      if (!c || c.tntHook) return; c.tntHook = true;
+      var x = { c: c, p: null, on: false, raw: function (m) { return send.call(c, m); } }, emit = c.emit, send = c.send;
+      var hello = function () { if (x.on) return; x.on = true; conns.push(x); setTimeout(function () { var u = mine(); if (u && c.open) try { x.raw({ __tnt: 'me', p: u }); } catch (e) {} }, 400); };
+      var own = c.send = function (m) { if (m && typeof m === 'object' && typeof m.name === 'string' && m.name && !alias) { alias = m.name.slice(0, 40); setTimeout(function () { var u = mine(); if (u && c.open) try { x.raw({ __tnt: 'me', p: u }); } catch (e) {} }, 900); } return send.apply(c, arguments); };
+      c.emit = function (n, m) {
+        if (n === 'open') { if (c.send !== own) { send = c.send; c.send = own; } hello(); }   // ehtiyat yol send-i dəyişir
+        if (n === 'close') { conns = conns.filter(function (y) { return y !== x; }); if (host) setTimeout(share, 50); else ros = {}; }
+        if (n === 'data' && m && m.__tnt) {
+          if (m.__tnt === 'me' && okP(m.p)) { x.p = okP(m.p); ros[x.p.uid] = x.p; if (host) share(); }
+          if (m.__tnt === 'all' && !host && Array.isArray(m.l)) { ros = {}; m.l.slice(0, 40).forEach(function (p) { p = okP(p); if (p) ros[p.uid] = p; }); }
+          if (m.__tnt === 'gift' && typeof m.to === 'string') { var u = mine(); if (u && m.to === u.uid) { if (Date.now() - lastGift > 1500) { lastGift = Date.now(); post({ type: 'tnt-gift-in', g: String(m.g).slice(0, 20), q: Math.min(10, Math.max(1, m.q | 0)), from: String(m.from || '').slice(0, 24) }); } } else if (host) sendAll(m, x); }
+          return true;
+        }
+        return emit.apply(c, arguments);
+      };
+      if (c.open) hello();
+    };
+    /* ---------- oyunçunun adına toxunma ---------- */
+    var BOTS = {}, seen = {}, LIVE = /^(futbol|toplan|krab|eseb|durna|qacis|himalay|koz|gece|dino|patrul|adi|guve|tennis|kelle|xaker)$/.test(gameId);
+    'Leyla Murad Nigar Rauf Aysel Orxan Tural Günel Elçin Kamran Səbinə Vüqar Fidan Rəşad Vüsal Samir Fuad Nicat Ramil Emin Zaur Anar Cavid Pərviz Ruslan Eldar Namiq Günay Sevinc Aytən Lalə Zəhra Könül Aynur Qotaz Düymə Sırıq Yumaq Çeşni İynə Pambıq Tikiş Saçaq Boncuq Keçə Mitil'.split(' ').forEach(function (n) { BOTS[n] = 1; });
+    var clean = function (t) { return String(t || '').replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, '').replace(/\s+/g, ' ').trim(); };
+    var others = function () { var u = mine(); return Object.keys(ros).map(function (k) { return ros[k]; }).filter(function (p) { return !u || p.uid !== u.uid; }); };
+    var who = function (t) {
+      t = clean(t); if (!t || t.length > 40) return null;
+      var o = others(), u = mine(), i, n, has = function (n) { return n && (t === n || (t.indexOf(n) === 0 && !/[\p{L}\p{N}]/u.test(t[n.length]))); };
+      for (i = 0; i < o.length; i++) if (has(o[i].nick) || has(o[i].as)) return { uid: o[i].uid, name: o[i].nick || o[i].as };
+      if (o.length === 1 && /^Rəqib(?![\p{L}])/u.test(t) && t.length < 16) return { uid: o[0].uid, name: o[0].nick };
+      if (o.length || u && (has(u.nick) || has(alias))) return null;
+      n = t.split(/[ ·:,(]/)[0]; if (BOTS[n] && t.length < 26 && !/[.?!]$/.test(t)) return { bot: 1, name: n };
+      if (/^(Bot|Kompüter)( ?\d{1,2})?( ?[·(,:-].{0,16})?( \d+)*$/.test(t)) return { bot: 1, name: t.match(/^(Bot|Kompüter)( ?\d{1,2})?/)[0] };
+      return null;
+    };
+    /* Toxunulan nöqtədəki ad: düymələr, səsvermə və hərəkət edən oyun səhnəsi toxunulmaz qalır */
+    var labels = function (f) {
+      var w = document.createTreeWalker(document.body, 4), n, e, p, r;
+      while ((n = w.nextNode())) {
+        if (!n.nodeValue.trim() || n.nodeValue.length > 60) continue; e = n.parentElement; if (!e || /^(SCRIPT|STYLE|OPTION|TEXTAREA)$/.test(e.tagName)) continue;
+        p = who(n.nodeValue) || (e.textContent.length < 42 && who(e.textContent)); if (!p) continue;
+        r = e.getBoundingClientRect(); if (!r.width || !r.height || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
+        if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+        if (f(p, r, e) === false) return;
+      }
+    };
+    document.addEventListener('click', function (ev) {
+      if (!ev.isTrusted && !window.TNT_TEST || !document.body) return; var t = ev.target; if (!t || !t.closest || t.closest('button,a,input,select,textarea,label,[role=button],[onclick]')) return;
+      if (t.tagName === 'CANVAS' && LIVE) return;
+      for (var q = t, i = 0; q && q !== document.body && i < 6; q = q.parentElement, i++) if (q.tagName !== 'CANVAS' && getComputedStyle(q).cursor === 'pointer') return;
+      var x = ev.clientX, y = ev.clientY;
+      labels(function (p, r, e) { if (e.closest('button,a,label') || x < r.left - 6 || x > r.right + 6 || y < r.top - 8 || y > r.bottom + 8) return; post({ type: 'tnt-player', uid: p.uid || null, name: p.name, bot: !!p.bot }); return false; });
+    }, true);
+    /* Adlar 3D və ya kətan üzərində yazılıbsa, siyahı üçün yadda saxlanır */
+    try { var CP = CanvasRenderingContext2D.prototype, ft = CP.fillText; CP.fillText = function (t) { if (BOTS[t]) seen[t] = 1; return ft.apply(this, arguments); }; } catch (e) {}
+    /* Platforma siyahını buradan oxuyur, hədiyyəni buradan göndərir */
+    window.TNTPlayers = function () {
+      var o = others(), l = o.map(function (p) { return { uid: p.uid, name: p.nick || p.as }; }), k = {}; if (l.length) return l;
+      labels(function (p) { if (p.bot && !k[p.name]) { k[p.name] = 1; l.push({ bot: true, name: p.name }); } });
+      Object.keys(seen).forEach(function (n) { if (!k[n]) l.push({ bot: true, name: n }); }); return l.slice(0, 40);
+    };
+    window.TNTGift = function (to, g, q) { var u = mine(); if (!u || !ros[to]) return false; sendAll({ __tnt: 'gift', to: to, g: g, q: q, from: u.nick }); return true; };
+
     var wrap = function (P) {
       if (!P || P.tntWrapped) return P;
       var EE = P.prototype; while (!Object.prototype.hasOwnProperty.call(EE, 'emit')) EE = Object.getPrototypeOf(EE);
@@ -136,14 +205,14 @@
             enter(id); var R = relay(); if (!R || self.tntH || self.destroyed) return;
             self.tntH = R.host(id, function (p, gid) {
               var c = new EE(); c.peer = gid; c.connectionId = 'r' + Math.random().toString(36).slice(2); c.type = 'data'; c.metadata = null; c.provider = self;
-              var go = adopt(c, p); self.superEmit('connection', c); go();
+              hook(c, true); var go = adopt(c, p); self.superEmit('connection', c); go();
             });
           });
           this.tntT = setTimeout(function () { self.solo(); }, 7000);
           this.on('close', function () { bye(2500); });
         }
         connect(id, o) {
-          var c = super.connect(id, o), t = 0;
+          var c = super.connect(id, o), t = 0; hook(c, false);
           if (c) {
             (this.tntC = this.tntC || []).push({ c: c, id: id, n: 0 });
             var self = this, turn = false; try { turn = window.parent.TNT_TURN.length > 0; } catch (e) {}
@@ -167,6 +236,7 @@
         emit(name, c) {
           if (name === 'open') { clearTimeout(this.tntT); if (this.tntSolo && this.tntOpen) return true; this.tntOpen = true; }
           // Oyuna yalnız həqiqətən açılan əlaqə verilir: yarımçıq qalanlar sonra "bağlandı" deyib oyunu pozmasın
+          if (name === 'connection') hook(c, true);
           if (name === 'connection' && c && !c.open) { var self = this; c.once('open', function () { if (self.destroyed) return; self.superEmit('connection', c); c.emit('open'); }); return true; }
           return super.emit.apply(this, arguments);
         }

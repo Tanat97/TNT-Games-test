@@ -280,7 +280,7 @@
       p.style.top = b.offsetTop + b.offsetHeight + 'px';
       p.innerHTML = `<div class="vh"><b>Səsli söhbət</b><button data-v="list" aria-label="Bağla">×</button></div>
         ${v.err ? `<p class="bad">${E(v.err)}</p>` : ''}
-        ${ps.length ? ps.map(x => `<div class="vr"><div><b>${E(x.name || '…')}</b><small>${E(say(x))}</small></div>
+        ${ps.length ? ps.map(x => `<div class="vr"><div><b${x.name ? ` data-pname="${E(x.name)}" class="vpn"` : ''}>${E(x.name || '…')}</b><small>${E(say(x))}</small></div>
           <button class="vb ${x.hear ? 'on' : 'off'}" data-v="hear" data-j="${x.j}" aria-pressed="${x.hear}">${EAR(!x.hear)}<span>${x.hear ? 'Eşidirəm' : 'Eşitmirəm'}</span></button>
           <button class="vb ${x.send ? 'on' : 'off'}" data-v="send" data-j="${x.j}" aria-pressed="${x.send}">${MIC(!x.send)}<span>${x.send ? 'Məni eşitsin' : 'Məni eşitməsin'}</span></button></div>`).join('') : '<p>Otağa başqa oyunçu qoşulanda burada görünəcək.</p>'}
         <p>Yuxarıdakı düymələr hamıya aiddir, buradakılar yalnız bir oyunçuya. Mikrofonunuzun və səsinizin açıq olub-olmadığını qarşı tərəf görür. Söhbət yazılmır.</p>`;

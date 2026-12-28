@@ -481,7 +481,7 @@ const raceBoard = rows => `<table><thead><tr><th>#</th><th>Oyunçu</th><th>Ən y
   <td tabindex="0"><div class="pl">${avatar(r.u, 'sm')}<div>${esc(fullName(r.u))}<div class="muted small">@${esc(r.u.nick)}</div></div></div></td><td><b>${clock(r.sec)}</b></td><td class="hide-xs">${r.won}</td></tr>`).join('')}</tbody></table>`;
 /* Oyunun içindəki "Qaliblər" siyahısı buradan oxuyur */
 /* Oyunlar oyunçunun nikneymini və profil şəklini buradan götürür */
-window.TNTMe = () => prof ? { nick: prof.nick, avatar: prof.avatar || '' } : null;
+window.TNTMe = () => prof ? { uid: me && me.uid, nick: prof.nick, avatar: prof.avatar || '' } : null;
 window.TNTWinners = async game => { if (!me || !RACE[game]) throw new Error('login'); return (await winners(game)).map(r => ({ name: fullName(r.u) || '@' + r.u.nick, sec: r.sec, won: r.won, me: r.me })); };
 const needLogin = what => `<div class="panel empty">${ico.lock}<h2>${what} üçün daxil olun</h2><p>Qeydiyyat pulsuzdur və bir dəqiqə çəkir.</p>
   <button class="btn" data-auth="reg">Pulsuz qeydiyyat</button> <button class="btn ghost" data-auth="login">Daxil ol</button></div>`;
@@ -569,7 +569,7 @@ function headCard(u, extra) {
     <div class="stats"><div><b>${t.rating}</b><small>Reytinq</small></div><div><b>${t.played}</b><small>Oyun</small></div><div><b>${t.wins}</b><small>Qələbə</small></div><div><b>${pct(t.wins, t.played)}%</b><small>Qələbə faizi</small></div></div></div>`;
 }
 const RES = { win: 'Qələbə', loss: 'Məğlubiyyət', draw: 'Heç-heçə' }, LV = ['asan', 'orta', 'çətin'];
-async function history(uid) {
+async function playLog(uid) {
   const snap = await db.collection('users/' + uid + '/history').orderBy('t', 'desc').limit(15).get();
   const hist = snap.docs.map(d => d.data());
   return hist.length ? `<table><thead><tr><th>Oyun</th><th>Nəticə</th><th class="hide-sm">Rəqib</th><th>Reytinq</th><th>XP</th><th class="hide-sm">Tarix</th></tr></thead><tbody>${hist.map(x => `<tr><td>${esc(G[x.g] ? G[x.g].name : x.g)}</td>
@@ -632,7 +632,7 @@ async function vProfile(el) {
       toast(msgs.length ? 'Hazırdır' : 'Dəyişiklik yoxdur', msgs.join(' '));
     } catch (err) { $('#sErr').textContent = errText(err); }
   };
-  $('#hP').innerHTML = await history(me.uid);
+  $('#hP').innerHTML = await playLog(me.uid);
 }
 async function vUser(el, uid) {
   if (!me) { el.innerHTML = needLogin('Oyunçunun profilini görmək'); return; }
@@ -641,7 +641,7 @@ async function vUser(el, uid) {
   if (!u) { el.innerHTML = '<div class="panel empty">Oyunçu tapılmadı.</div>'; return; }
   el.innerHTML = headCard(u, friendBtn(uid)) + mostPlayed(u) + `<div class="sec mt"><h2>Oyunlar üzrə səviyyələr</h2></div>${levels(u)}
     <div class="sec mt"><h2>Son oyunlar</h2></div><div class="panel" id="hP"><div class="empty">Yüklənir…</div></div>`;
-  $('#hP').innerHTML = await history(uid);
+  $('#hP').innerHTML = await playLog(uid);
 }
 function friendState(uid) { return friends.find(f => f.users.includes(uid)); }
 function friendBtn(uid) {
@@ -678,6 +678,45 @@ async function searchPeople() {
 }
 
 /* ---------- oyun qaydaları (qaydalar.js) ---------- */
+/* ---------- qısa profil və hədiyyə ----------
+   Oyunda, lobbidə, siyahılarda oyunçuya toxunanda açılır; hədiyyə düyməsi mağazanı oyunun üstündə açır */
+const onTop = () => document.fullscreenElement || document.body;   // tam ekranda pəncərə oyunun içində olmalıdır
+async function openCard(p) {
+  if (p.uid && me && p.uid === me.uid) { if (!$('#player')) location.hash = '#/profil'; return; }
+  let u = null; if (p.uid) { modal('<div class="empty">Yüklənir…</div>'); try { u = await user(p.uid); } catch (e) {} if (!$('#modal').classList.contains('on')) return; }
+  const name = u ? u.nick : p.name || 'Oyunçu', t = u && totals(u), top = u && ALL.map(g => [g, stat(u, g).played]).sort((a, b) => b[1] - a[1])[0];
+  modal(`<div class="pcard"><div class="pc1">${u ? avatar(u, 'xl') : `<span class="av xl" style="background:${colorOf(name)}">${esc(name[0].toUpperCase())}</span>`}<div><h3>${esc(u ? fullName(u) || u.nick : name)}</h3><span class="muted">${u ? '@' + esc(u.nick) + ' · ' + (isOnline(u) ? '<span class="online">onlayn</span>' : 'oflayn') : p.bot ? 'Kompüter oyunçusu' : 'Profil yüklənmədi'}</span></div></div>
+    ${t ? `<div class="pc2"><div><b>${t.level}</b><span>Səviyyə</span></div><div><b>${t.rating}</b><span>Reytinq</span></div><div><b>${t.wins} / ${t.played}</b><span>Qələbə / oyun</span></div></div>${top && top[1] && G[top[0]] ? `<p class="muted small">Ən çox oynadığı: <b>${esc(G[top[0]].name)}</b></p>` : ''}` : ''}
+    <button class="btn pcg" id="pcGift">🎁 Hədiyyə göndər</button>
+    ${u && me ? `<div class="pc3">${friendBtn(u.uid)}${$('#player') ? '' : `<a class="btn ghost xs" href="#/u/${u.uid}" id="pcFull">Tam profil</a>`}</div>` : ''}</div>`);
+  $('#pcGift').onclick = () => openShop({ uid: u ? u.uid : null, name, bot: p.bot });
+  if ($('#pcFull')) $('#pcFull').onclick = () => closeModal();
+}
+function openPlayers() {
+  let l = []; try { l = $('#player iframe').contentWindow.TNTPlayers(); } catch (e) {}
+  if (l.length === 1) return openCard(l[0]);
+  modal(`<h3>Oyunçular</h3>${l.length ? `<div class="flist">${l.map((p, i) => `<button class="pli" data-pl="${i}"><span class="av" style="background:${colorOf(p.name)}">${esc((p.name || '?')[0].toUpperCase())}</span><b>${esc(p.name || 'Oyunçu')}</b><span class="muted small">${p.bot ? 'Kompüter' : ''}</span></button>`).join('')}</div>` : '<p class="muted">Burada hələ başqa oyunçu görünmür. Dostunuz otağa qoşulanda profili burada çıxacaq.</p>'}`);
+  $('#mBox').querySelectorAll('[data-pl]').forEach(b => { b.onclick = () => openCard(l[+b.dataset.pl]); });
+}
+let shopTo = null;
+function openShop(to) {
+  closeModal(); closeShop(); shopTo = to;
+  const f = document.createElement('iframe'); f.id = 'shopo'; f.title = 'Mağaza: ' + to.name + ' üçün hədiyyə'; f.name = 'tnt?to=' + encodeURIComponent(to.name); f.src = 'dizayn/index.html?v=5#magaza';   // ad ünvana yazılmır
+  onTop().appendChild(f); f.addEventListener('load', () => f.contentWindow.focus()); history.pushState({ shop: 1 }, '');
+}
+function closeShop(back) { const f = $('#shopo'); if (!f) return; f.remove(); if (!back && history.state && history.state.shop) history.back(); const g = $('#player iframe'); if (g) g.contentWindow.focus(); }
+addEventListener('popstate', () => closeShop(true));   // telefonun "geri" düyməsi oyundan yox, mağazadan çıxarır
+document.addEventListener('fullscreenchange', () => ['modal', 'toasts', 'shopo'].forEach(i => { const e = document.getElementById(i); if (e && !(i === 'shopo' && e.parentNode === onTop())) { if (i === 'shopo') closeShop(); else onTop().appendChild(e); } }));
+function giftSent(m) {
+  const to = shopTo; closeShop(); if (!to || m.own) return; let ok = false;
+  if (to.uid && $('#player')) try { ok = $('#player iframe').contentWindow.TNTGift(to.uid, m.g, m.q); } catch (e) {}
+  toast(ok ? 'Hədiyyə göndərildi' : 'Hədiyyə sınaq kimi göstərildi', ok ? to.name + ' onu öz ekranında görür.' : to.bot ? to.name + ' kompüter oyunçusudur.' : to.name + ' bu oyunda sizinlə deyil, ona görə çatmadı.');
+}
+function giftFx(m) {
+  if ($('#giftfx')) $('#giftfx').remove(); if (!/^\w{1,20}$/.test(m.g)) return;
+  const f = document.createElement('iframe'); f.id = 'giftfx'; f.title = 'Hədiyyə'; f.name = 'tnt?fx=' + m.g + '&q=' + (m.q | 0) + '&from=' + encodeURIComponent(m.from); f.src = 'dizayn/index.html?v=5'; onTop().appendChild(f);
+  setTimeout(() => f.remove(), 12000); toast('🎁 ' + (m.from || 'Dostunuz') + ' sizə hədiyyə göndərdi');
+}
 function openRules(id) {
   const R = TNT_RULES[id]; if (!R) return; const ul = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
   modal(`<div class="rules"><h3>${esc(G[id].name)}</h3><h4>Necə idarə olunur</h4>${ul(R.i)}<h4>Qaydalar</h4>${ul(R.r)}<button type="button" class="btn" data-close>Oyuna qayıt</button></div>`);
@@ -697,7 +736,7 @@ function openPlayer(id, suffix) {
   pullSaves(); TNT_track(id); startSession(id, suffix);
   const s = stat(prof, id), el = document.createElement('div'); el.className = 'player'; el.id = 'player'; el.dataset.g = id;
   el.innerHTML = `<div class="pbar"><a class="btn ghost xs" id="pBack" href="#/" aria-label="Oyundan çıx">← <span class="lbl">Geri</span></a><span class="t">${esc(G[id].name)}</span>
-    ${G[id].solo ? '' : '<button class="btn xs" id="pInv" aria-label="Dəvət et">👥<span class="iv"> Dəvət et</span></button>'}
+    ${G[id].solo ? '' : '<button class="btn xs" id="pInv" aria-label="Dəvət et">👥<span class="iv"> Dəvət et</span></button><button class="btn ghost xs" id="pWho" aria-label="Oyunçular və hədiyyə" title="Oyunçular və hədiyyə">🎁<span class="iv"> Oyunçular</span></button>'}
     <span class="sp"><span class="badge" id="pLvl">★ ${TNT.levelOf(s.xp)}</span> <span id="pRt">${s.rating} reytinq</span>${TNT_RULES[id] ? '<button class="btn ghost xs" id="pRul">Qaydalar</button>' : ''}${document.fullscreenEnabled && screen.orientation && screen.orientation.lock && matchMedia('(pointer:coarse)').matches ? '<button id="pRot" aria-label="Ekranı yan çevir" title="Ekranı yan çevir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="13" width="14" height="8" rx="2"/><path d="M8 9V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4M19 8c2 2 2 5 1 7m0 0-2.500-1.500M20 15l2-2"/></svg></button>' : ''}${document.fullscreenEnabled ? '<button id="pFs" aria-label="Tam ekran" title="Tam ekran"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>' : ''}</span></div>
     <div class="vbar" hidden></div>
     <div class="pload" role="status"><i></i>${esc(G[id].name)} yüklənir…</div>
@@ -711,7 +750,7 @@ function openPlayer(id, suffix) {
   const loaded = () => { const l = el.querySelector('.pload'); if (l) l.remove(); };
   turnReady.then(() => { const f = el.querySelector('iframe'); if (!el.isConnected) return; f.addEventListener('load', loaded); setTimeout(loaded, 20000); f.contentWindow.location.replace(new URL(f.dataset.src, location.href.split('#')[0])); });
 }
-function closePlayer() { TNTVoice.leave(); TNTRelay.stop(); endSession(); if (saveT) pushSaves(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); const p = $('#player'); if (p) { p.remove(); inviteQueue = null; } document.body.classList.remove('playing'); room = null; }
+function closePlayer() { closeShop(true); if ($('#player')) ['#modal', '#toasts'].forEach(x => { if ($('#player').contains($(x))) document.body.appendChild($(x)); }); TNTVoice.leave(); TNTRelay.stop(); endSession(); if (saveT) pushSaves(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); const p = $('#player'); if (p) { p.remove(); inviteQueue = null; } document.body.classList.remove('playing'); room = null; }
 function TNT_track(id) {
   if (!prof) return;
   const recent = [id, ...(prof.recent || []).filter(x => x !== id)].slice(0, 6);
@@ -1067,6 +1106,12 @@ addEventListener('message', e => {
   if (e.data.type === 'tnt-result') { onResult(e.data); if (sess && e.data.mode === 'online') sess.mode = 'online'; }
   if (e.data.type === 'tnt-net' && $('#player') && !netWarned) { netWarned = true; setTimeout(() => { netWarned = false; }, 30000); toast('Dostunuzla əlaqə qurulmur', 'Yenidən cəhd olunur. Alınmasa, hər ikiniz səhifəni yeniləyin.'); }
   if (e.data.type === 'tnt-voice' && $('#player') && e.source === $('#player iframe').contentWindow) { if (e.data.room && prof) TNTVoice.join(e.data.room, prof.nick); else TNTVoice.leave(); }
+  const inGame = $('#player') && e.source === $('#player iframe').contentWindow, inShop = $('#shopo') && e.source === $('#shopo').contentWindow;
+  if (e.data.type === 'tnt-player' && inGame && !$('#shopo') && !$('#modal').classList.contains('on')) openCard({ uid: e.data.uid, name: String(e.data.name || ''), bot: !!e.data.bot });
+  if (e.data.type === 'tnt-gift-in' && inGame) giftFx(e.data);
+  if (e.data.type === 'tnt-gift' && inShop) giftSent(e.data);
+  if (e.data.type === 'tnt-shop-close' && inShop) closeShop();
+  if (e.data.type === 'tnt-fx-end' && $('#giftfx')) $('#giftfx').remove();
   if (e.data.type === 'tnt-room' && $('#player')) {
     room = { game: e.data.game, suffix: e.data.suffix };
     if (sess) { accum(); flushSession(false); sess.mode = 'online'; }
@@ -1122,7 +1167,7 @@ $('#auth').addEventListener('click', e => { if (e.target.id === 'auth' || e.targ
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-play],[data-fav],[data-auth],[data-tab],[data-user],[data-addf],[data-acc],[data-unf],[data-invite],[data-sendinv],[data-gpick],[data-join],[data-decl],[data-close],[data-cat],#dark,#avb,#out,#bell,#pInv,#pFs,#pRul,#pRot,#aEye,#pBack,#pLeave');
+  const t = e.target.closest('[data-play],[data-fav],[data-auth],[data-tab],[data-user],[data-addf],[data-acc],[data-unf],[data-invite],[data-sendinv],[data-gpick],[data-join],[data-decl],[data-close],[data-cat],#dark,#avb,#out,#bell,#pInv,#pWho,[data-pname],#pFs,#pRul,#pRot,#aEye,#pBack,#pLeave');
   if (!t) { $('#menu') && $('#menu').classList.remove('on'); return; }
   const ds = t.dataset;
   if (ds.close !== undefined) return closeModal();
@@ -1136,10 +1181,12 @@ document.addEventListener('click', async e => {
   if (ds.tab) { rTab = ds.tab; return route(); }
   if (ds.cat) { location.replace('#/oyunlar' + (ds.cat === 'all' ? '' : '/' + ds.cat)); return; }
   if (t.id === 'aEye') { const p = $('#aPass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; t.textContent = show ? 'Gizlət' : 'Göstər'; t.setAttribute('aria-pressed', show); return; }
+  if (t.id === 'pWho') return openPlayers();
+  if (ds.pname) { let l = []; try { l = $('#player iframe').contentWindow.TNTPlayers(); } catch (x) {} return void openCard(l.find(x => x.name === ds.pname) || { name: ds.pname }); }
   if (t.id === 'pRul') return openRules($('#player').dataset.g);
   if (t.id === 'pRot') return void rotatePlayer();
   if (t.id === 'pFs') { if (document.fullscreenElement) document.exitFullscreen(); else $('#player').requestFullscreen().catch(() => {}); return; }
-  if (ds.user && !e.target.closest('button')) { closeModal(); location.hash = '#/u/' + ds.user; return; }
+  if (ds.user && !e.target.closest('button')) return void openCard({ uid: ds.user });
   if (ds.addf) {
     t.disabled = true;
     try { await db.doc('friends/' + pairId(me.uid, ds.addf)).set({ users: [me.uid, ds.addf], from: me.uid, to: ds.addf, status: 'pending', t: FV.serverTimestamp() }); toast('Dostluq sorğusu göndərildi'); }

@@ -101,4 +101,6 @@
     try { const q = ls('patrul-q'); G.q = q == null ? (G.phone ? 1 : 2) : +q; g.fixQ = q != null; g.sens = +ls('patrul-sens') || 1; const bar = k => { $('ldB').style.width = k * 100 + '%'; }; G.init(cv); await G.textures(k => bar(k * .6)); G.setQ(G.q); bar(.65); await new Promise(r => setTimeout(r, 0)); Y.W.build(); bar(.9); await new Promise(r => setTimeout(r, 0)); S.fresh({}); g.boot(); } catch (e) { console.error(e); $('load').querySelector('span').textContent = 'Oyun açılmadı. Brauzerdə WebGL (3D qrafika) aktiv olmalıdır. Səhifəni yeniləyin.'; return; }
     requestAnimationFrame(g.loop); $('load').hidden = true; menu(); addEventListener('pagehide', g.save); document.addEventListener('visibilitychange', () => { if (document.hidden) { g.save(); stopInp(); } }); const h = decodeURIComponent(location.hash.slice(1)); if (/^[A-Za-z0-9]{5}$/.test(h)) { $('cd').value = h.toUpperCase(); S.on = false; N.join(h, who()); }
   })();
+  /* Platformadan çıxış: qalanlar dərhal xəbər tutur */
+  window.TNTLeave = () => { try { g.save(); } catch (e) { /* heç nə */ } if (N.on) N.leave(); };
 })();

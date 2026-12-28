@@ -11,6 +11,7 @@
   let peer = null, conns = [], up = null, timer = 0, retry = 0, tries = 0, heard = 0, name = '', gen = 0, off = 0, rtt = 1e9, base = 0, latest = [];
   const lib = () => window.Peer ? Promise.resolve(true) : new Promise(ok => { const s = document.createElement('script'); s.src = LIB; s.onload = () => ok(!!window.Peer); s.onerror = () => { s.remove(); ok(false); }; document.head.append(s); });
   const tx = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) { /* the close event follows */ } };
+  N.alive = () => !!peer && !peer.destroyed && !peer.disconnected && navigator.onLine;
   const text = (v, d) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 14) || d;
   const busy = c => c && c.dataChannel && c.dataChannel.bufferedAmount > 20000, now = () => performance.now() / 1000;
   const fine = a => Array.isArray(a) && a.length > 0 && a.length <= 90 && a.every(v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e7);
@@ -22,12 +23,12 @@
   function leave() { if (N.host) conns.forEach(c => tx(c, { t: 'bye' })); else tx(up, { t: 'bye' }); close(); }
   function fail(why) { const was = N.on; close(); N.hooks.end(why, was); }
   /* ---------- otaq sahibi ---------- */
-  async function create(who) {
+  async function create(who, old, n) {
     leave(); name = text(who, 'Oyunçu'); N.hooks.status('wait'); const g = gen; if (!await lib()) { if (g === gen) N.hooks.status('nolib'); return; } if (g !== gen) return;
-    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code = Array.from(crypto.getRandomValues(new Uint8Array(5)), x => abc[x % 32]).join(''), p = peer = new window.Peer(PFX + code.toLowerCase());
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code = old || Array.from(crypto.getRandomValues(new Uint8Array(5)), x => abc[x % 32]).join(''), p = peer = new window.Peer(PFX + code.toLowerCase());
     p.on('open', () => { if (p !== peer || N.on) return; N.on = N.host = true; N.code = code; N.seats = [{ key, name }, null]; N.me = 0; base = now(); N.clock = () => now() - base; timer = setInterval(beat, 1000); N.hooks.status(''); N.hooks.room(true); });
     p.on('connection', wire);
-    p.on('error', e => { if (p !== peer) return; if (e.type === 'unavailable-id') create(who); else if (!N.on) { close(); N.hooks.status('error'); } });
+    p.on('error', e => { if (p !== peer) return; if (e.type === 'unavailable-id' && old && (n | 0) < 12) { close(); N.hooks.status('wait'); const q = gen; setTimeout(() => { if (q === gen) create(who, old, (n | 0) + 1); }, 2500); } else if (e.type === 'unavailable-id') { close(); if (old) N.hooks.status('error'); else create(who); } else if (!N.on) { close(); N.hooks.status('error'); } });
     p.on('disconnected', () => setTimeout(() => { try { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); } catch (e) { /* next time */ } }, 2000));
   }
   const seatOf = c => N.seats.findIndex(s => s && s.key === c.key);
@@ -71,11 +72,11 @@
     p.on('error', e => { if (p !== peer) return; if (e.type === 'peer-unavailable') { if (N.on) lost(up); else fail('nohost'); } else if (!N.on) fail('error'); });
   }
   const ask = () => tx(up, { t: 'ping', v: now() });
-  function lost(c) { if (!c || c !== up || N.host) return; up = null; heard = 0; try { c.close(); } catch (e) { /* closed */ } if (!N.on) return fail('nohost'); if (++tries > 10) return fail('gone'); N.hooks.seat('again', '', -1); clearTimeout(retry); retry = setTimeout(link, 1500); }
+  function lost(c) { if (!c || c !== up || N.host) return; up = null; heard = 0; try { c.close(); } catch (e) { /* closed */ } if (!N.on) return fail('nohost'); if (++tries > 40) return fail('gone'); N.hooks.seat('again', '', -1); clearTimeout(retry); retry = setTimeout(link, 1500); }
   function link() {
     if (!peer || peer.destroyed || N.host) return;
     if (peer.disconnected) { if (++tries > 10) return fail('gone'); try { peer.reconnect(); } catch (e) { /* next time */ } retry = setTimeout(link, 2500); return; }
-    const c = up = peer.connect(PFX + N.code.toLowerCase(), { reliable: true, serialization: 'json' }); if (!c) { up = null; return; } let ok = false;
+    rtt = 1e9; const c = up = peer.connect(PFX + N.code.toLowerCase(), { reliable: true, serialization: 'json' }); if (!c) { up = null; return; } let ok = false;
     c.on('open', () => { tx(c, { t: 'hello', key, name }); if (c === up) ask(); });
     c.on('data', m => {
       if (c !== up || !m || typeof m !== 'object') return; heard = Date.now(); ok = true; tries = 0;

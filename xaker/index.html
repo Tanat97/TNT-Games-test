@@ -2,7 +2,7 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<script src="../tnt.js?v=42"></script>
+<script src="../tnt.js?v=43"></script>
 <title>Xaker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Rubik:wght@400;500;700;900&display=swap">
@@ -139,7 +139,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <div id="pause" class="modal" role="dialog" aria-label="Fasilə" hidden><div class="panel">
   <h2>Fasilə</h2>
-  <p>Hərəkət: WASD, oxlar və ya ekranda sürüşdürün. Qoşul: E. EMP: Q. Fasilə: Esc.</p>
+  <p class="tnt-pc">Hərəkət: WASD, oxlar və ya ekranda sürüşdürün. Qoşul: E. EMP: Q. Fasilə: Esc.</p><p class="tnt-tap">Hərəkət üçün barmağınızı ekranda sürüşdürün. Terminalın yanında “Qoşul” düyməsinə toxunun.</p>
   <div class="btns"><button id="resume" class="main">Davam et</button><button id="restart">Yenidən başla</button><button class="mute">Səs</button><button id="quit">Bazaya qayıt</button></div>
 </div></div>
 
@@ -156,8 +156,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <script>addEventListener('error',()=>{const l=document.getElementById('load');if(l&&!l.hidden)l.textContent='Oyun açılmadı. Brauzerdə WebGL (3D qrafika) aktiv olmalıdır. Səhifəni yeniləyin və ya başqa brauzerdə açın.'})</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="missions.js?v=1"></script>
-<script src="hacks.js?v=1"></script>
+<script src="hacks.js?v=2"></script>
 <script src="world.js?v=1"></script>
-<script src="game.js?v=1"></script>
+<script src="game.js?v=2"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<script src="../tnt.js?v=42"></script>
+<script src="../tnt.js?v=43"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Rus Bilyardı</title>
 <meta name="claude:search" content="A top-down 3D Russian billiards (pyramid) game on a 12-foot table with narrow pockets, fifteen numbered ivory balls and a yellow cue ball. Aim with the mouse, pull the cue back and release, with spin control and synthesised sounds; the first to pot 8 balls wins. Play two players on one device, against a bot at three levels, or online. Also known as Russian pyramid, piramida or rus bilyardı.">
@@ -61,7 +61,7 @@
   #soundBtn{width:50px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:#141c25;color:#fff;font-size:17px;cursor:pointer;flex:none}
   #hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;opacity:.75;background:rgba(0,0,0,.55);padding:5px 12px;border-radius:14px;pointer-events:none;white-space:nowrap;z-index:3}
   /* ---------- overlays ---------- */
-  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,9,14,.78);backdrop-filter:blur(3px);z-index:10}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,9,14,.78);backdrop-filter:blur(3px);z-index:10;overflow:auto;padding:12px 0}.overlay .panel{margin:auto}
   .panel{background:linear-gradient(#18222e,#101820);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:24px 26px;width:min(420px,92vw);box-shadow:0 24px 70px rgba(0,0,0,.7)}
   .logo{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:2px}
   .logo .b8{width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#555,#111 45%,#000);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.7)}
@@ -82,7 +82,7 @@
   #invite{display:flex;gap:6px;margin:10px 0 2px}#invite input{flex:1;min-width:0;font-size:13px;padding:9px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:#0d141c;color:#cfe3ff}
   #invite button{flex:none;padding:0 12px;border-radius:9px;border:0;background:#2f6fd6;color:#fff;font-weight:700;cursor:pointer;min-height:40px}
   #invite button.ok{background:#2e8b57}#inviteNote{font-size:12px;opacity:.75;margin-top:4px}
-  .row{display:flex;gap:8px}.row input{margin:0}.row .mbtn{margin:0;width:auto;padding:0 18px}
+  .row{display:flex;gap:8px}.row input{margin:0}.row .mbtn{margin:0;width:auto;padding:0 18px;min-height:44px}
   #overTitle{font-size:26px;text-align:center;margin:0 0 6px;font-weight:800}
   #overSub{text-align:center;opacity:.7;margin-bottom:14px}
   #spinModal .panel{width:min(320px,92vw);text-align:center}
@@ -147,9 +147,9 @@
     <button class="mbtn blue" id="mOnline">Onlayn</button>
     <div class="help">
       <b>Qaydalar:</b> sarı topla istənilən topu salın, hər top — 1 xal. 8 xala ilk çatan qalib gəlir. Sarı top düşsə və ya heç bir topa dəyməsə — faul: 1 xal çıxılır, top masaya qaytarılır.<br>
-      <b>Siçan:</b> siçanı masada hərəkət etdirin, nişan onun ardınca gedir. Sol düyməni basın, kiyi arxaya çəkin və buraxın.<br>
+      <span class="tnt-pc"><b>Siçan:</b> siçanı masada hərəkət etdirin, nişan onun ardınca gedir. Sol düyməni basın, kiyi arxaya çəkin və buraxın.<br></span>
       <b>Toxunma:</b> nişan üçün barmağınızı masada sürüşdürün. Zərbə üçün kiyi tutub çəkin və ya soldakı güc panelindən istifadə edin.<br>
-      <b>Dəqiq nişan:</b> siçan təkəri, ←/→ və ya sağdakı təkər. <b>Fırlanma:</b> sağ yuxarıdakı ağ top.
+      <b>Dəqiq nişan:</b> <span class="tnt-pc">siçan təkəri, ←/→ və ya </span>sağdakı təkər. <b>Fırlanma:</b> sağ yuxarıdakı ağ top.
     </div>
   </div>
   <div class="panel hidden" id="onlinePanel">
@@ -171,6 +171,14 @@
     <div id="overTitle"></div><div id="overSub"></div>
     <button class="mbtn" id="oAgain">Yenidən oyna</button>
     <button class="mbtn gray" id="oMenu">Menyu</button>
+  </div>
+</div>
+
+<div id="quit" class="overlay hidden" role="dialog" aria-label="Oyundan çıxış">
+  <div class="panel">
+    <div style="font-size:22px;font-weight:800;text-align:center">Oyundan çıxırsınız?</div><p id="quitSub" style="text-align:center;opacity:.8;font-size:14px"></p>
+    <button class="mbtn" id="qNo">Oyuna qayıt</button>
+    <button class="mbtn gray" id="qYes">Çıx</button>
   </div>
 </div>
 
@@ -721,18 +729,23 @@ function canControl() {
   if (phase !== 'aim') return false;
   if (G.mode === 'local') return true;
   if (G.mode === 'bot') return G.turn === 0;
-  if (G.mode === 'online') return G.turn === G.myIdx;
+  if (G.mode === 'online') return G.turn === G.myIdx && !awayAt;
   return false;
+}
+// Hazır nişan: ağ topun həqiqətən birinci dəyəcəyi icazəli top (kənarından da olsa), heç biri açıq deyilsə, ən yaxını
+function autoAim() {
+  const c = balls[0]; let best = null, bd = 1e9, near = null, nd = 1e9;
+  for (const b of balls) if (b.on && b.n && isLegalTarget(b.n)) {
+    const d = Math.hypot(b.x - c.x, b.z - c.z), a0 = Math.atan2(b.z - c.z, b.x - c.x), w = Math.asin(Math.min(1, 2 * R / d)); if (d < nd) { nd = d; near = a0; }
+    for (const k of [0, .3, -.3, .55, -.55, .75, -.75]) { const a = a0 + w * k, h = castAim(c.x, c.z, Math.cos(a), Math.sin(a)).hit; if (h === b) { const v = d + Math.abs(k) * .6; if (v < bd) { bd = v; best = a; } break; } }
+  }
+  if (best !== null) aimAngle = best; else if (near !== null) aimAngle = near;
 }
 function onTurnStart(msg) {
   if (msg) toast(msg);
   const c = balls[0];
   if (G.isBreak) aimAngle = Math.atan2(balls[1].z - c.z, balls[1].x - c.x);
-  else {
-    let best = null, bd = 1e9;
-    for (const b of balls) if (b.on && b.n && isLegalTarget(b.n)) { const d = Math.hypot(b.x - c.x, b.z - c.z) + (segClear(c.x, c.z, b.x, b.z, [0, b.n]) ? 0 : 10); if (d < bd) { bd = d; best = b; } }
-    if (best) aimAngle = Math.atan2(best.z - c.z, best.x - c.x);
-  }
+  else autoAim();
   pull = 0; setSpin(0, 0); hoverLock = null;
   updateHUD();
   if (isBotTurn() && phase === 'aim') botTask = { stage: 'think', t: 0 };
@@ -872,7 +885,7 @@ function onSettle() {
     return;
   }
   const msg = evaluate();
-  if (G.mode === 'online') netSend({ t: 'state', s: serialize(msg) });
+  if (G.mode === 'online') { G.n = (G.n || 0) + 1; keep(serialize(msg)); netSend({ t: 'state', s: cur }); }
 }
 
 // ======================= RULES =======================
@@ -951,13 +964,13 @@ function endGame(w, reason) {
 
   updateHUD(); showOver(); return reason;
 }
+function report(r) { if (window.TNT && !G.tntRep && G.mode !== 'local') { G.tntRep = true; TNT.report('rus', { id: G.mode === 'online' ? G.mid : 0, result: r, mode: G.mode === 'bot' ? 'bot' : 'online', level: ({ easy: 0, medium: 1, hard: 2 })[G.botLevel] ?? 1 }); } }
 function showOver() {
-  const w = G.winner;
-  if (window.TNT && !G.tntRep && G.mode !== 'local') { G.tntRep = true; TNT.report('rus', { result: w === (G.mode === 'online' ? G.myIdx : 0) ? 'win' : 'loss', mode: G.mode === 'bot' ? 'bot' : 'online', level: ({ easy: 0, medium: 1, hard: 2 })[G.botLevel] ?? 1 }); }
+  const w = G.winner; report(w === (G.mode === 'online' ? G.myIdx : 0) ? 'win' : 'loss');
   let title = `🏆 ${G.names[w]} qalib gəldi!`;
   if (G.mode === 'bot') title = w === 0 ? '🏆 Qalib gəldiniz!' : 'Bot qalib gəldi';
   if (G.mode === 'online') title = w === G.myIdx ? '🏆 Qalib gəldiniz!' : `${G.names[w]} qalib gəldi`;
-  $('overTitle').textContent = title; $('overSub').textContent = G.overReason || '';
+  $('overTitle').textContent = title; $('overSub').textContent = G.overReason || ''; overBtn();
   setTimeout(() => { if (phase === 'over') $('over').classList.remove('hidden'); }, 1000);
 }
 function isLegalTarget(n) { return n !== 0 && (VAR === 'rus' || isLegalFor(n, G.on)); }
@@ -965,11 +978,12 @@ function isLegalTarget(n) { return n !== 0 && (VAR === 'rus' || isLegalFor(n, G.
 // ======================= SERIALIZE (online) =======================
 function serialize(msg) {
   return { b: balls.map(b => [b.x, b.z, b.on ? 1 : 0]), turn: G.turn, groups: G.groups.slice(), bih: G.ballInHand, ko: G.kitchenOnly,
-           br: G.isBreak, sc: G.score.slice(), on: G.on, win: G.winner, why: G.overReason, names: G.names.slice(), msg: msg || '' };
+           br: G.isBreak, sc: G.score.slice(), on: G.on, win: G.winner, why: G.overReason, mid: G.mid, n: G.n || 0, names: G.names.slice(), msg: msg || '' };
 }
 function applyState(s) {
   s.b.forEach((a, i) => { const b = balls[i]; resetBall(b, a[0], a[1]); b.on = !!a[2]; b.mesh.visible = b.on; });
-  Object.assign(G, { turn: s.turn, groups: s.groups, ballInHand: s.bih, kitchenOnly: s.ko, isBreak: s.br, score: s.sc, on: s.on, winner: s.win, overReason: s.why, names: s.names });
+  Object.assign(G, { turn: s.turn, groups: s.groups, ballInHand: s.bih, kitchenOnly: s.ko, isBreak: s.br, score: s.sc, on: s.on, winner: s.win, overReason: s.why, names: s.names, mid: s.mid, n: s.n });
+  if (G.mode === 'online') keep(s); if (G.lastMid !== s.mid) { G.lastMid = s.mid; G.tntRep = false; }
   pull = 0; dragging = null;
   if (G.winner !== null && G.winner !== undefined) { phase = 'over'; updateHUD(); showOver(); }
   else { phase = 'aim'; onTurnStart(s.msg); }
@@ -1126,7 +1140,7 @@ function endPointer(e) {
   if (e.pointerId !== activePointer) return;
   activePointer = null;
   if (dragging === 'cue') releaseCue();
-  if (dragging === 'ball' && placeMoved) snd(0.6, 'place', balls[0].x);
+  if (dragging === 'ball' && placeMoved) { snd(0.6, 'place', balls[0].x); const h = castAim(balls[0].x, balls[0].z, Math.cos(aimAngle), Math.sin(aimAngle)).hit; if (!G.isBreak && !(h && isLegalTarget(h.n))) autoAim(); }
   placeMoved = false;
   dragging = null;
 }
@@ -1239,6 +1253,7 @@ function updateHUD() {
   }
   let t;
   if (phase === 'over') t = 'Oyun bitdi';
+  else if (G.mode === 'online' && awayAt) t = 'Rəqib gözlənilir…';
   else if (G.mode === 'online') t = G.turn === G.myIdx ? 'Sizin növbəniz' : `${G.names[G.turn]} oynayır`;
   else if (G.mode === 'bot') t = G.turn === 0 ? 'Sizin növbəniz' : 'Botun növbəsi';
   else t = `${G.names[G.turn]} növbəsi`;
@@ -1274,41 +1289,67 @@ $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('oJoi
 function openMenu() {
   if (G.mode === 'online') cleanupNet();
   G.mode = 'menu'; phase = 'menu'; botTask = null; pull = 0;
-  for (const id of ['over', 'spinModal', 'hud', 'power', 'right', 'hint']) $(id).classList.add('hidden');
+  for (const id of ['over', 'quit', 'spinModal', 'hud', 'power', 'right', 'hint']) $(id).classList.add('hidden');
   $('onlinePanel').classList.add('hidden'); $('mainPanel').classList.remove('hidden'); $('menu').classList.remove('hidden');
 }
-$('menuBtn').onclick = openMenu;
+$('menuBtn').onclick = () => { if (phase === 'over' || G.mode === 'menu') { openMenu(); return; } $('quitSub').textContent = G.mode === 'online' ? 'Onlayn oyun davam edir. İndi çıxsanız, bu oyun məğlubiyyət sayılacaq.' : 'Yarımçıq oyun saxlanmır.'; $('quit').classList.remove('hidden'); };
+$('qNo').onclick = () => $('quit').classList.add('hidden');
+$('qYes').onclick = () => { if (inMatch()) report('loss'); openMenu(); };
 $('oMenu').onclick = openMenu;
 $('oAgain').onclick = () => {
   const loser = G.winner === null || G.winner === undefined ? 0 : 1 - G.winner;
   if (G.mode === 'online') {
-    if (!conn || !conn.open) { toast('Rəqiblə əlaqə yoxdur'); return; }
-    if (G.myIdx === 0) { startGame('online', loser); netSend({ t: 'start', s: serialize(`${G.names[G.turn]} açılış zərbəsini vurur`) }); }
+    if (!conn || !conn.open) { openMenu(); $('mOnline').click(); return; }
+    if (G.myIdx === 0) fresh(loser);
     else { netSend({ t: 'rematch' }); $('overSub').textContent = 'Rəqibə təklif göndərildi...'; }
   } else startGame(G.mode, G.mode === 'bot' ? 0 : loser);
 };
 
 // ======================= NETWORK (PeerJS) =======================
-let peer = null, conn = null, lastAimSent = 0, lastAimKey = '';
+// cur: son razılaşdırılmış vəziyyət (hər zərbədən sonra). Səhifə yenilənsə və ya əlaqə kəsilsə, oyun buradan davam edir.
+let peer = null, conn = null, lastAimSent = 0, lastAimKey = '', cur = null, netCode = '', host = false, rivalKey = '', awayAt = 0, dialT = null, leftWhy = '';
+const HOLD = 'rus-hold', AWAY = 60000;
+let myKey = Math.random().toString(36).slice(2, 12); try { myKey = sessionStorage.getItem('rus-key') || myKey; sessionStorage.setItem('rus-key', myKey); } catch (e) {}
 const setNet = h => { $('netStatus').innerHTML = h; };
 const netSend = o => { if (conn && conn.open) conn.send(o); };
-function cleanupNet() { lastNetRx = 0; connDead = false; try { if (conn) conn.close(); } catch (e) {} try { if (peer) peer.destroy(); } catch (e) {} conn = null; peer = null; }
+const inMatch = () => G.mode === 'online' && phase !== 'menu' && phase !== 'over';
+function keep(s) { cur = s; if (host && netCode) try { sessionStorage.setItem(HOLD, JSON.stringify({ code: netCode, at: Date.now(), cur, rivalKey })); } catch (e) {} }
+const held = c => { try { const h = JSON.parse(sessionStorage.getItem(HOLD)); return h && h.code === c && Date.now() - h.at < 1800000 ? h : null; } catch (e) { return null; } };
+function cleanupNet() {
+  if (host) try { sessionStorage.removeItem(HOLD); } catch (e) {}
+  clearTimeout(dialT); lastNetRx = 0; awayAt = 0; cur = null; host = false; rivalKey = ''; leftWhy = ''; netCode = ''; const p = peer, c = conn; conn = null; peer = null;
+  try { if (c && c.open) c.send({ t: 'bye' }); } catch (e) {}
+  if (p) setTimeout(() => { try { p.destroy(); } catch (e) {} }, c ? 300 : 0);
+}
 function genCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 function netError(e) {
-  const map = { 'peer-unavailable': 'Bu kodla otaq tapılmadı', network: 'Şəbəkə xətası (internet bağlantısını yoxlayın)', 'server-error': 'Server xətası', 'browser-incompatible': 'Brauzer dəstəkləmir' };
+  const map = { 'peer-unavailable': 'Bu kodla otaq tapılmadı. Kodu yoxlayın, otaq sahibinin səhifəsi açıq olmalıdır', network: 'Şəbəkə xətası (internet bağlantısını yoxlayın)', 'server-error': 'Server xətası', 'browser-incompatible': 'Brauzer dəstəkləmir' };
   setNet('⚠️ ' + (map[e.type] || ('Xəta: ' + e.type)));
 }
-function hostRoom() {
+function rejoin(p) { p.on('disconnected', () => { if (p === peer) setTimeout(() => { try { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); } catch (e) {} }, 1500); }); }
+function hostRoom(h, n = 0) {
+  h = h && h.code ? h : null;
   if (typeof Peer === 'undefined') { setNet('⚠️ Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'); return; }
-  cleanupNet(); const code = genCode(); setNet('Otaq yaradılır...');
-  peer = new Peer(NET_PREFIX + code);
-  peer.on('open', () => showInvite(code));
-  peer.on('connection', c => { if (conn && conn.open) { c.on('open', () => c.close()); return; } conn = c; wireConn(true); });
-  peer.on('error', e => { if (e.type === 'unavailable-id') hostRoom(); else netError(e); });
+  cleanupNet(); const code = h ? h.code : genCode(); setNet(h ? 'Otaq bərpa olunur...' : 'Otaq yaradılır...'); host = true; netCode = code;
+  if (h) { cur = h.cur; rivalKey = h.rivalKey; }
+  const p = peer = new Peer(NET_PREFIX + code); let up = false;
+  p.on('open', () => {
+    if (p !== peer || up) return; up = true;
+    if (h && h.cur) { window.TNT && TNT.room('?otaq=' + code, true); G.myIdx = 0; G.mode = 'online'; showGameUI(); balls.forEach(randomizeOrientation); applyState(h.cur); if (phase !== 'over') away(); }
+    else { showInvite(code); keep(null); }
+  });
+  p.on('connection', wireConn);
+  p.on('error', e => {
+    if (p !== peer || up) return;
+    if (e.type === 'unavailable-id' && !h) hostRoom();
+    else if (e.type === 'unavailable-id' && n < 12) { peer = null; try { p.destroy(); } catch (x) {} setTimeout(() => { if (!peer && host && netCode === code) { host = false; hostRoom(h, n + 1); } }, 2500); }
+    else netError(e);
+  });
+  rejoin(p);
 }
 function inviteLink(code) { return location.href.split('#')[0].split('?')[0] + '?otaq=' + code; }   // a fresh URL per room also skips stale cached copies
 function showInvite(code) {
-  window.TNT && TNT.room('?otaq=' + code);
+  window.TNT && TNT.room('?otaq=' + code, true);
   const link = inviteLink(code), shareOk = !!navigator.share;
   setNet(`Otaq kodu: <b>${code}</b>
     <div id="invite"><input id="inviteLink" readonly value="${link}" aria-label="Dəvət linki">
@@ -1328,38 +1369,57 @@ function joinFromLink() {
   let q = null; try { q = new URLSearchParams(location.search).get('otaq'); } catch (e) {}
   const m = /^([A-Z0-9]{4,6})$/i.exec(q || '') || /^#otaq-([A-Z0-9]{4,6})$/i.exec(location.hash);
   if (!m) return;
-  const code = m[1].toUpperCase();
-  try { history.replaceState(null, '', location.href.split('#')[0].split('?')[0]); } catch (e) {}
+  const code = m[1].toUpperCase(), h = held(code);
   $('mainPanel').classList.add('hidden'); $('onlinePanel').classList.remove('hidden');
-  $('codeInput').value = code; joinRoom(code);
+  $('codeInput').value = code; if (h) hostRoom(h); else joinRoom(code);
 }
 function joinRoom(code) {
   if (typeof Peer === 'undefined') { setNet('⚠️ Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'); return; }
-  cleanupNet(); setNet('Qoşulur...');
-  peer = new Peer();
-  peer.on('open', () => { conn = peer.connect(NET_PREFIX + code, { reliable: true }); wireConn(false); });
-  peer.on('error', netError);
+  cleanupNet(); setNet('Otaq axtarılır...'); netCode = code;
+  const p = peer = new Peer(); let up = false;
+  p.on('open', () => { if (p === peer && !up) { up = true; dial(); } });
+  p.on('error', e => { if (p === peer && !cur) netError(e); });
+  rejoin(p);
 }
-function wireConn(isHost) {
-  const c = conn;
-  c.on('open', () => { lastNetRx = performance.now(); connDead = false; if (!isHost) { setNet('Qoşuldu! Oyun başlayır...'); c.send({ t: 'hello', name: myName() }); } });
-  c.on('data', onNet);
-  c.on('close', () => {
-    if (conn !== c) return; connLost('Rəqib oyundan çıxdı');
+function dial() {
+  clearTimeout(dialT); if (!peer || host || (conn && conn.open)) return;
+  if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} dialT = setTimeout(dial, 2000); return; }
+  if (conn) { const c = conn; conn = null; try { c.close(); } catch (e) {} }
+  conn = peer.connect(NET_PREFIX + netCode, { reliable: true }); wireConn(conn); if (cur) dialT = setTimeout(dial, 7000);
+}
+function wireConn(c) {
+  c.on('open', () => { if (!host && c === conn) { lastNetRx = performance.now(); if (!cur) setNet('Qoşuldu! Oyun başlayır...'); c.send({ t: 'hello', name: myName(), k: myKey, s: cur }); } });
+  c.on('data', m => {
+    if (!m || typeof m !== 'object') return;
+    if (host && m.t === 'hello') { greet(c, m); return; }
+    if (c === conn) onNet(m);
   });
+  c.on('close', () => { if (conn === c) { conn = null; connLost(); } });
 }
+// Otaq sahibi: yeni rəqib oyunu başladır, qayıdan rəqib isə yarımçıq oyunu davam etdirir
+function greet(c, m) {
+  const k = String(m.k || '').slice(0, 20), back = cur && k === rivalKey;
+  if (!back && ((conn && conn.open) || inMatch())) { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); return; }
+  const old = conn; conn = c; if (old && old !== c) try { old.close(); } catch (e) {}
+  lastNetRx = performance.now(); leftWhy = '';
+  if (!back) {
+    rivalKey = k; G.names = [myName(), String(m.name || 'Rəqib').slice(0, 16)]; G.myIdx = 0; fresh(0); return;
+  }
+  const mine = phase === 'strike' || phase === 'moving' ? !shotByRemote : false, was = awayAt; awayAt = 0; if (was) toast('Rəqib qayıtdı');
+  if (m.s && m.s.mid === cur.mid && m.s.n > cur.n) { pendingState = null; applyState(m.s); return; }
+  if (!mine && phase !== 'over') { pendingState = null; applyState(cur); }
+  netSend({ t: 'start', s: cur, back: 1 }); updateHUD();
+}
+function fresh(breaker) { G.mid = Math.random().toString(36).slice(2, 10); G.n = 0; startGame('online', breaker); keep(serialize(`${G.names[G.turn]} açılış zərbəsini vurur`)); netSend({ t: 'start', s: cur }); }
 function onNet(m) {
-  if (!m || typeof m !== 'object') return;
   lastNetRx = performance.now();
   if (m.t === 'ping') return;
-  if (m.t === 'bye') { connLost('Rəqib oyundan çıxdı'); return; }
+  if (m.t === 'bye') { rivalLeft('Rəqib oyundan çıxdı.'); return; }
+  if (m.t === 'full') { const t = cur ? 'Oyun başqa oyunçu ilə davam edir.' : 'Otaq doludur.'; if (inMatch()) openMenu(); else cleanupNet(); setNet('⚠️ ' + t); return; }
   switch (m.t) {
-    case 'hello':
-      G.names = [myName(), String(m.name || 'Rəqib').slice(0, 16)]; G.myIdx = 0;
-      startGame('online', 0); netSend({ t: 'start', s: serialize(`${G.names[0]} açılış zərbəsini vurur`) });
-      break;
     case 'start':
-      G.myIdx = 1; G.mode = 'online'; showGameUI(); balls.forEach(randomizeOrientation); pendingState = null; applyState(m.s);
+      clearTimeout(dialT); if (awayAt) { awayAt = 0; toast('Əlaqə bərpa olundu'); } leftWhy = '';
+      G.myIdx = 1; G.mode = 'online'; showGameUI(); if (!m.back) balls.forEach(randomizeOrientation); pendingState = null; applyState(m.s);
       break;
     case 'aim':
       if (phase === 'aim' && G.turn !== G.myIdx) { aimAngle = m.a; pull = m.p; if (G.ballInHand) { balls[0].x = m.cx; balls[0].z = m.cz; } }
@@ -1373,29 +1433,35 @@ function onNet(m) {
       if (phase === 'moving' || phase === 'strike') pendingState = m.s; else applyState(m.s);
       break;
     case 'rematch':
-      if (G.myIdx === 0 && phase === 'over') {
-        startGame('online', G.winner === null ? 0 : 1 - G.winner);
-        netSend({ t: 'start', s: serialize(`${G.names[G.turn]} açılış zərbəsini vurur`) });
-      }
+      if (G.myIdx === 0 && phase === 'over') fresh(G.winner === null ? 0 : 1 - G.winner);
       break;
   }
 }
 // heartbeat: an abruptly closed tab never fires 'close' on WebRTC, so watch for silence
-let lastNetRx = 0, connDead = false;
-function connLost(why) {
-  if (G.mode !== 'online' || phase === 'menu' || connDead) return;
-  connDead = true;
-  phase = 'over'; botTask = null;
-  $('overTitle').textContent = 'Əlaqə kəsildi'; $('overSub').textContent = why;
-  $('over').classList.remove('hidden'); updateHint();
+let lastNetRx = 0;
+function away() { if (!awayAt) { awayAt = Date.now(); toast('Rəqiblə əlaqə kəsildi. Qayıtması 60 saniyə gözlənilir…'); updateHUD(); updateHint(); } }
+function connLost() {
+  if (G.mode !== 'online' || phase === 'menu') { if (!host && !cur && peer) setNet('⚠️ Otaqla əlaqə qurulmadı. Yenidən cəhd edin.'); return; }
+  if (phase === 'over') { rivalLeft('Rəqib otaqdan çıxdı.'); return; }
+  away(); if (!host) dialT = setTimeout(dial, 1500);
 }
+// Rəqib çıxıbsa və ya bir dəqiqə qayıtmayıbsa, qalan oyunçu texniki qalib olur
+function rivalLeft(why) {
+  clearTimeout(dialT); awayAt = 0; leftWhy = why; const c = conn; conn = null; if (c) try { c.close(); } catch (e) {}
+  if (inMatch()) { pendingState = null; endGame(G.myIdx, why + ' Texniki qələbə sizindir.'); if (host) keep(serialize('')); }
+  else if (phase === 'over') overBtn();
+}
+function overBtn() {
+  const gone = G.mode === 'online' && !(conn && conn.open); $('oAgain').textContent = gone ? 'Yeni onlayn oyun' : 'Yenidən oyna';
+  if (gone && leftWhy && !$('overSub').textContent.includes(leftWhy)) $('overSub').textContent += ' ' + leftWhy;
+}
+window.TNTLeave = () => { if (inMatch()) { report('loss'); G.winner = 1 - G.myIdx; } if (peer) cleanupNet(); };
 setInterval(() => {
-  if (G.mode !== 'online' || !conn || phase === 'menu') return;
-  if (conn.open) netSend({ t: 'ping' });
-  if (lastNetRx && !document.hidden && performance.now() - lastNetRx > 20000) connLost('Rəqibdən 20 saniyədir xəbər yoxdur');
+  if (G.mode !== 'online' || phase === 'menu') return; const now = performance.now();
+  if (conn && conn.open) { netSend({ t: 'ping' }); if (lastNetRx && !document.hidden && now - lastNetRx > 20000) { const c = conn; conn = null; try { c.close(); } catch (e) {} connLost(); } }
+  if (awayAt && Date.now() - awayAt > AWAY) { if (peer && !peer.disconnected && navigator.onLine) rivalLeft('Rəqib qayıtmadı.'); }
 }, 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && lastNetRx) { lastNetRx = Math.max(lastNetRx, performance.now() - 12000); netSend({ t: 'ping' }); } });
-addEventListener('pagehide', () => { try { if (conn && conn.open) conn.send({ t: 'bye' }); } catch (e) {} });
 function netAimSync(now) {
   if (G.mode !== 'online' || !canControl()) return;
   const k = `${aimAngle.toFixed(4)}|${pull.toFixed(3)}|${balls[0].x.toFixed(3)}|${balls[0].z.toFixed(3)}`;

@@ -2,7 +2,7 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<script src="../tnt.js?v=42"></script>
+<script src="../tnt.js?v=43"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Okey</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -114,11 +114,19 @@ table.sc td:last-child{text-align:right;font-weight:700}
 table.sc tr.lead td{color:var(--acc)}
 #winH{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:10px;border-radius:12px;background:#7a4719}
 #winH .g{display:flex;gap:2px}
-#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000d;padding:8px 16px;border-radius:999px;font-size:14px;z-index:30;pointer-events:none;opacity:0;transition:opacity .2s;max-width:92vw;text-align:center}
+#toast{width:max-content;position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000d;padding:8px 16px;border-radius:18px;font-size:14px;z-index:30;pointer-events:none;opacity:0;transition:opacity .2s;max-width:92vw;text-align:center}
 #toast.on{opacity:1}
 @keyframes glow{50%{filter:drop-shadow(0 0 9px #f0b429)}}
 @media(max-width:640px){#center{gap:10px;padding:8px}#okInfo{max-width:76px}#brand{font-size:21px}.seat{min-width:0;padding:4px 6px}.seat .who{font-size:12.5px;max-width:92px}.minirack{display:none}#st{font-size:14px}#okInfo{font-size:12px}#tbl{padding:0 6px;grid-template-columns:auto 1fr auto}footer button{padding:0 10px;font-size:14px}}
 @media(max-height:640px){.minirack{display:none}header{padding:4px 12px}#brand{font-size:20px}.seat{padding:2px 8px}}
+/* Ən dar telefonlar: ortada yazılar yan-yana sığsın, növbə yazısı daş yerlərinin altında ayrıca sətirdə dursun, düymələr bir sıraya yığılsın */
+@media(max-width:379px) and (orientation:portrait){
+  #center{flex-wrap:wrap;justify-content:center;gap:4px 8px;padding:6px 4px;width:100%}.lbl{font-size:11px;white-space:nowrap}#okInfo{flex:0 0 100%;max-width:none}#okInfo br{display:none}
+  #mid{display:contents}#mine{grid-area:3/2}#st{grid-area:4/1/5/4;font-size:13px;line-height:1.3;min-height:2.6em;text-align:center;align-content:center}#log{display:none}
+  #tbl{grid-template-rows:auto 1fr auto auto;gap:4px}
+  @media(max-width:345px){#center{gap:4px;padding:6px 0}.lbl{font-size:10px}.seat{padding:4px 3px}}
+  footer{gap:6px;padding-left:6px;padding-right:6px}footer button{padding:0 8px;font-size:13px}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Telefon yana çevriləndə və planşet */
 @media (max-height:480px) and (orientation:landscape){
@@ -212,7 +220,7 @@ table.sc tr.lead td{color:var(--acc)}
 </div>
 <div id="toast" role="status"></div>
 
-<script src="engine.js?v=6"></script>
+<script src="engine.js?v=7"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -292,7 +300,7 @@ function syncRack(hand, ok, key) {
   const onRack = new Set(slots.filter(x => x !== null));
   for (const id of ids) if (!onRack.has(id)) {
     let last = -1; for (let i = 0; i < 30; i++) if (slots[i] !== null) last = i;
-    let k = last + 1 < 30 ? last + 1 : slots.indexOf(null);
+    const lim = RW * 3 === 30 && last < RW * 2 ? RW * 2 : 30; let k = last + 1 < lim ? last + 1 : slots.indexOf(null);
     slots[k] = id; newId = id;
   }
   if (sel !== null && !have.has(sel)) sel = null;
@@ -346,16 +354,16 @@ function render() {
   const canDraw = myTurn && V.stage === 'draw' && V.deckN > 0;
   $('deckB').classList.toggle('can', canDraw); $('deckB').disabled = !canDraw;
   $('indT').innerHTML = tileHTML(V.ind, null);
-  $('okInfo').innerHTML = `Okey:<br><b>${CN[ok.c]} ${ok.n}</b>`;
+  $('okInfo').innerHTML = `Okey: <br><b>${CN[ok.c]} ${ok.n}</b>`;
   // me
   $('mine').className = myTurn ? 'turn' : '';
   $('mine').innerHTML = `<span class="av" style="background:${AVC[mi]}">${esc(Me.name[0] || '?').toUpperCase()}</span><b>${esc(Me.name)}</b><span class="score">${Me.score}</span>${myTurn && tl != null ? `<span class="cnt">${Math.ceil(tl / 1000)} san</span>` : ''}`;
   // rack
   const hand = Me.hand || [];
-  syncRack(hand, ok, (code || 'b') + ':' + V.match + ':' + V.round);
+  syncRack(hand, ok, roundId());
   const byId = {}; hand.forEach(t => { byId[t.id] = t; });
   const canMoveTo = sel !== null;
-  $('rack').innerHTML = slots.map((id, i) => `<div class="slot${id === null && canMoveTo ? ' tgt' : ''}" data-s="${i}">${id !== null && byId[id] ? tileHTML(byId[id], ok, (sel === id ? 'sel' : '') + (newId === id ? ' new' : ''), '', 'button') : ''}</div>`).join('');
+  $('rack').innerHTML = slots.slice(0, RW * 3 === 30 && slots.slice(RW * 2).every(x => x === null) ? RW * 2 : 30).map((id, i) => `<div class="slot${id === null && canMoveTo ? ' tgt' : ''}" data-s="${i}">${id !== null && byId[id] ? tileHTML(byId[id], ok, (sel === id ? 'sel' : '') + (newId === id ? ' new' : ''), '', 'button') : ''}</div>`).join('');
   // buttons
   const disc = myTurn && V.stage === 'discard';
   $('discB').disabled = !(disc && sel !== null);
@@ -363,19 +371,15 @@ function render() {
   $('showB').hidden = !(myTurn && !V.played[mi] && !V.shown[mi] && hand.some(t => !t.f && t.c === V.ind.c && t.n === V.ind.n));
   // status
   const tp = V.players[V.turn];
-  $('st').textContent = V.phase === 'over' ? (V.win && V.win.p >= 0 ? `${V.win.p === mi ? 'Siz' : V.players[V.win.p].name} əli bitirdi!` : 'Əl heç-heçə bitdi')
+  $('st').textContent = V.phase === 'over' ? (V.win && V.win.p >= 0 ? V.win.ff ? 'Digər oyunçular oyundan çıxdı' : V.win.p === mi ? 'Siz əli bitirdiniz!' : V.players[V.win.p].name + ' əli bitirdi!' : 'Əl heç-heçə bitdi')
     : myTurn ? (V.stage === 'draw' ? 'Sizin növbəniz — ortadan daş çəkin və ya soldakı daşı götürün' : 'Bir daş seçib atın (və ya bitirin)')
-    : `${tp.name} oynayır…`;
+    : tp.off ? `${tp.name} ilə əlaqə kəsilib, qayıtması gözlənilir` : `${tp.name} oynayır…`;
+  if (lostAt) $('st').textContent = 'Əlaqə bərpa olunur…';
   $('log').textContent = V.msg || '';
   if (V.last && V.last.ev === 'show' && lastShowSeq !== V.seq) { lastShowSeq = V.seq; toast(V.msg); }
   // round over
   if (V.phase === 'over') {
-    const key = (code || 'b') + ':' + V.match + ':' + V.round;
-    if (!reported[key] && Me.hand) {
-      reported[key] = 1;
-      const w = V.win ? V.win.p : -1;
-      window.TNT && TNT.report('okey', { result: w === mi ? 'win' : w < 0 ? 'draw' : 'loss', mode: mode === 'online' ? 'online' : 'bot', level: mode === 'online' ? 1 : level });
-    }
+    const key = roundId(), w = V.win ? V.win.p : -1; if (Me.hand) rep(w === mi ? 'win' : w < 0 ? 'draw' : 'loss');
     if (winShownKey !== key) { winShownKey = key; setTimeout(showWin, 900); }
   } else { $('win').hidden = true; }
   scheduleBot();
@@ -383,10 +387,11 @@ function render() {
 function showWin() {
   if (!V || V.phase !== 'over') return;
   const mi = V.players.findIndex(p => p.id === me), W = V.win || { p: -1 };
-  if (W.p >= 0) {
+  if (W.ff) { $('winT').textContent = 'Qələbə!'; $('winP').textContent = 'Digər oyunçular oyundan çıxdı. Texniki qələbə sizindir.'; $('winH').hidden = true; }
+  else if (W.p >= 0) {
     const wn = W.p === mi ? 'Siz' : V.players[W.p].name;
     $('winT').textContent = W.p === mi ? 'Qələbə!' : V.players[W.p].name + ' bitirdi';
-    $('winP').textContent = `${wn} əli ${W.kind === 'pairs' ? '7 cütlə' : 'seriya və qruplarla'} bitirdi${W.okey ? ', son daş olaraq okey atdı' : ''}. Digər oyunçulardan ${W.pts} xal düşdü.`;
+    $('winP').textContent = `${wn} əli ${W.kind === 'pairs' ? '7 cütlə' : 'seriya və qruplarla'} ${W.p === mi ? 'bitirdiniz' : 'bitirdi'}${W.okey ? ', son daş olaraq okey atdı' : ''}. Digər oyunçulardan ${W.pts} xal düşdü.`;
     const groups = W.kind === 'pairs' ? OK.arrangePairs(W.hand, V.ok) : OK.arrangeSets(W.hand, V.ok);
     const byId = {}; W.hand.forEach(t => { byId[t.id] = t; });
     $('winH').innerHTML = groups.map(g => `<div class="g">${g.map(id => tileHTML(byId[id], V.ok, 'sm')).join('')}</div>`).join('') + `<div class="g" title="Son atılan daş" style="margin-left:8px;opacity:.85">${tileHTML(W.tile, V.ok, 'sm')}</div>`;
@@ -504,13 +509,19 @@ $('finB').onclick = () => { if (sel !== null) tryAct('finish', sel); };
 $('showB').onclick = () => act({ k: 'show' });
 $('sortS').onclick = () => { const Me = V && V.players.find(p => p.id === me); if (Me && Me.hand) { slots = placeGroups(OK.arrangeSets(Me.hand, V.ok)); render(); } };
 $('sortP').onclick = () => { const Me = V && V.players.find(p => p.id === me); if (Me && Me.hand) { slots = placeGroups(OK.arrangePairs(Me.hand, V.ok)); render(); } };
-$('menuB').onclick = () => { $('close').hidden = !V; $('menu').hidden = false; };
+$('menuB').onclick = () => { $('close').hidden = !V; onl(inMatch() ? 'Onlayn oyun davam edir. Yeni oyuna başlasanız, bu oyun məğlubiyyət sayılacaq.' : ''); $('menu').hidden = false; };
 $('close').onclick = () => { $('menu').hidden = true; };
-$('winMenu').onclick = () => { $('win').hidden = true; $('close').hidden = false; $('menu').hidden = false; };
+$('winMenu').onclick = () => { $('win').hidden = true; $('close').hidden = false; onl(''); $('menu').hidden = false; };
 $('winTbl').onclick = () => { $('win').hidden = true; };
-$('again').onclick = () => { if (mode === 'online' && !isHost) return; $('win').hidden = true; OK.newRound(G); after(); };
+$('again').onclick = () => {
+  if (mode === 'online' && !isHost) return; $('win').hidden = true;
+  if (mode === 'online' && (G.ff || G.players.some(p => p.id !== me && !p.bot && !conns.some(c => c.pid === p.id)))) {   // kimsə çıxıb: otağa qayıdılır
+    lobby = G.players.filter(p => p.id === me || conns.some(c => c.pid === p.id)).map(p => ({ id: p.id, name: p.name })); G = V = null; render(); broadcast(); showLobby(); return;
+  }
+  OK.newRound(G); after();
+};
 $('mBot').onclick = () => {
-  closeNet(); mode = 'bot'; code = null; level = +$('lvl').value;
+  leave(); mode = 'bot'; code = null; onl(''); level = +$('lvl').value;
   G = OK.newGame([{ id: me, name: myName() }].concat(BOTN.map((n, i) => ({ id: 'bot' + i, name: n, bot: true }))));
   OK.newRound(G); rackKey = null; $('menu').hidden = true; $('win').hidden = true; render();
 };
@@ -525,9 +536,32 @@ function loadPeer() {
   return peerP;
 }
 const newCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({ length: 5 }, () => A[Math.random() * A.length | 0]).join(''); };
+/* closeNet otaqdakılara xəbər verir; leave yarımçıq onlayn oyunu məğlubiyyət kimi yazır */
+const HOLD = 'okey-hold', AWAY = 60000;
+let hbT = null, linkT = null, lostAt = 0, heard = 0, dl = 0, dlK = '';
+const inMatch = () => mode === 'online' && !!V && V.phase === 'play' && V.players.some(p => p.id === me);
+const roundId = () => V.gid + ':' + (V.match || 1) + ':' + V.round;
+function rep(r) {
+  const k = roundId(); if (reported[k]) return; reported[k] = 1;
+  const on = mode === 'online'; window.TNT && TNT.report('okey', { id: k, result: r, mode: on ? 'online' : 'bot', level: on ? 1 : level });
+}
+const hold = () => { if (isHost && code && mode === 'online') try { sessionStorage.setItem(HOLD, JSON.stringify({ code, at: Date.now(), G })); } catch (e) {} };
+const held = cd => { try { const h = JSON.parse(sessionStorage.getItem(HOLD)); return h && h.code === String(cd).toUpperCase() && Date.now() - h.at < 900000 ? h : null; } catch (e) { return null; } };
+addEventListener('pagehide', hold);
 function closeNet() {
-  if (peer) try { peer.destroy(); } catch (e) {}
-  peer = null; conns = []; isHost = false; hostConn = null; lobby = []; $('room').hidden = true;
+  clearInterval(hbT); clearTimeout(linkT); if (isHost) try { sessionStorage.removeItem(HOLD); } catch (e) {}
+  const p = peer, all = isHost ? conns : hostConn ? [hostConn] : []; all.forEach(c => { try { c.send({ t: 'bye' }); } catch (e) {} });
+  peer = null; conns = []; isHost = false; hostConn = null; lobby = []; lostAt = heard = dl = 0; dlK = ''; $('room').hidden = true;
+  if (p) setTimeout(() => { try { p.destroy(); } catch (e) {} }, all.length ? 400 : 0);
+}
+function leave() { if (inMatch()) rep('loss'); closeNet(); clearTimeout(botT); botSeq = -1; mode = null; G = V = null; $('win').hidden = true; render(); }
+window.TNTLeave = () => { if (mode === 'online') leave(); else if (peer) closeNet(); };
+function kick(t) { leave0(); $('close').hidden = true; $('menu').hidden = false; onl(t); }
+function leave0() { closeNet(); mode = null; G = V = null; $('win').hidden = true; render(); }
+/* Otaq sahibi getdi və ya qayıtmadı: qalan yeganə oyunçu qalib sayılır */
+function hostGone(t) {
+  let w = ''; if (inMatch() && peer && !peer.disconnected && navigator.onLine) { const n = V.players.filter(p => p.id !== me && !p.bot).length; rep(n < 2 ? 'win' : 'draw'); w = n < 2 ? ' Texniki qələbə sizə yazıldı.' : ' Nəticə heç-heçə sayıldı.'; }
+  kick(t + w);
 }
 function broadcast() {
   const lob = lobby.map(x => ({ id: x.id, name: x.name }));
@@ -538,6 +572,7 @@ function broadcast() {
     try { c.send({ t: 'st', V: v, lobby: lob }); } catch (e) {}
   });
   if (G && G.deadline) localDeadline = G.deadline;
+  hold();
 }
 function showLobby() {
   $('menu').hidden = true; $('codeBig').textContent = code;
@@ -550,26 +585,67 @@ function showLobby() {
   $('room').hidden = false;
 }
 async function createOnline() {
-  closeNet(); onl('Bağlantı qurulur…');
+  leave(); onl('Bağlantı qurulur…');
   if (!await loadPeer()) { onl('Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'); return; }
-  code = newCode(); isHost = true; G = null; V = null; render();
-  peer = new Peer(PFX + code.toLowerCase());
-  peer.on('open', () => { onl(''); mode = 'online'; lobby = [{ id: me, name: myName() }]; showLobby(); window.TNT && TNT.room('?otaq=' + code); });
-  peer.on('connection', wireHost);
-  peer.on('error', e => { const t = e && e.type; if (t === 'unavailable-id') createOnline(); else if (t !== 'peer-unavailable') onl('Bağlantı xətası: ' + (t || e)); });
-  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  hostRoom(newCode(), null, 0);
+}
+function hostRoom(cd, h, n) {
+  code = cd; isHost = true; const p = peer = new Peer(PFX + cd.toLowerCase());
+  p.on('open', () => {
+    if (p !== peer || mode === 'online') return; onl(''); mode = 'online'; lobby = [{ id: me, name: myName() }]; hbT = setInterval(tick, 1000); window.TNT && TNT.room('?otaq=' + code, true);
+    if (h && h.G) {
+      G = h.G; if (V0(G)) G.players.forEach(q => { if (!q.bot && q.id !== me) q.off = Date.now(); }); lobby = G.players.filter(q => !q.bot).map(q => ({ id: q.id, name: q.name }));
+      botSeq = -1; dlK = ''; $('menu').hidden = true; after();
+    } else { hold(); showLobby(); }
+  });
+  p.on('connection', wireHost);
+  p.on('error', e => {
+    if (p !== peer) return; const t = e && e.type;
+    if (t === 'unavailable-id' && !h) createOnline();
+    else if (t === 'unavailable-id' && n < 12) { peer = null; try { p.destroy(); } catch (x) {} setTimeout(() => { if (!peer && isHost && code === cd) hostRoom(cd, h, n + 1); }, 2500); }
+    else if (mode !== 'online') { closeNet(); onl(h ? 'Otaq bərpa olunmadı. Yeni otaq yaradın.' : 'Bağlantı xətası: ' + (t || e)); }
+  });
+  p.on('disconnected', () => { if (p === peer) setTimeout(() => { try { if (p === peer && !p.destroyed) p.reconnect(); } catch (e) {} }, 2000); });
+}
+const V0 = G => G.phase === 'play';
+/* Səhifəsini yeniləyən otaq sahibi həmin otağı bərpa edir */
+async function reopen(h) { onl('Otaq bərpa olunur…'); if (!await loadPeer()) { onl('Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'); return; } hostRoom(h.code, h, 0); }
+/* Oyundan çıxan oyunçunun yerini kompüter tutur; başqa insan qalmayıbsa, qalan oyunçu texniki qalib olur */
+function quitSeat(p) {
+  if (!p || p.bot) return; p.bot = true; p.off = 0; toast(p.name + ' oyundan çıxdı'); if (!V0(G)) return broadcast();
+  if (G.players.filter(q => !q.bot).length < 2) { const i = G.players.findIndex(q => q.id === me); G.phase = 'over'; G.ff = 1; G.msg = p.name + ' oyundan çıxdı'; G.win = { p: i, ff: 1 }; }
+  else G.msg = p.name + ' oyundan çıxdı, yerinə kompüter oynayır';
+  G.seq++; botSeq = -1; after();
+}
+function dropC(c, bye) {
+  if (!conns.includes(c)) return; conns = conns.filter(x => x !== c); try { c.close(); } catch (e) {}
+  if (!G) { lobby = lobby.filter(x => x.id !== c.pid); broadcast(); if (mode === 'online') showLobby(); return; }
+  const p = G.players.find(x => x.id === c.pid && !x.bot); if (!p) return;
+  if (bye) quitSeat(p); else { p.off = Date.now(); toast(p.name + ' ilə əlaqə kəsildi, qayıtması gözlənilir'); after(); }
+}
+/* Hər saniyə: səssiz qalan bağlantılar, növbə vaxtı, qayıtmayan oyunçular */
+function tick() {
+  const now = Date.now();
+  if (isHost) {
+    conns.slice().forEach(c => { if (now - c.at > 20000) dropC(c); });
+    if (G && V0(G)) G.players.slice().forEach(p => { if (V0(G) && !p.bot && p.off && now - p.off > AWAY) quitSeat(p); });
+  } else if (lostAt) { if (now - lostAt > AWAY) hostGone('Otaq sahibi ilə əlaqə bərpa olunmadı.'); }
+  else if (hostConn) { if (now % 5000 < 1000 && hostConn.open) try { hostConn.send({ t: 'ping' }); } catch (e) {} if (heard && now - heard > 20000) lost(hostConn); }
 }
 function wireHost(c) {
+  c.at = Date.now();
   c.on('data', msg => {
-    if (!msg || typeof msg !== 'object') return;
+    if (!isHost || !msg || typeof msg !== 'object') return; c.at = Date.now();
+    if (msg.t === 'ping') { try { c.send({ t: 'pong' }); } catch (e) {} return; }
+    if (msg.t === 'bye') { dropC(c, true); return; }
     if (msg.t === 'hello') {
       const id = String(msg.id || '').slice(0, 20), name = String(msg.name || 'Oyunçu').slice(0, 16) || 'Oyunçu';
-      if (!id) return;
-      if (!G || G.phase === 'lobby') {
+      if (!id || id === me) return; const s = G && G.players.find(p => p.id === id);
+      if (!G) {
         if (!lobby.find(x => x.id === id)) { if (lobby.length >= 4) { c.send({ t: 'full', m: 'Otaq doludur (4 nəfər)' }); return; } lobby.push({ id, name }); }
-      } else if (!G.players.find(p => p.id === id && !p.bot)) { c.send({ t: 'full', m: 'Oyun artıq başlayıb' }); return; }
-      c.pid = id; conns = conns.filter(x => x.pid !== id); conns.push(c);
-      broadcast(); if (!G) showLobby(); else toast(name + ' qoşuldu');
+      } else if (!s) { c.send({ t: 'full', m: 'Oyun artıq başlayıb' }); return; } else if (s.bot) { c.send({ t: 'full', m: 'Siz bu oyundan çıxmısınız.' }); return; }
+      const old = conns.filter(x => x.pid === id && x !== c); c.pid = id; conns = conns.filter(x => x.pid !== id); conns.push(c); old.forEach(x => { try { x.close(); } catch (e) {} });
+      if (!G) { broadcast(); showLobby(); } else { if (s.off) toast(s.name + ' qayıtdı'); s.off = 0; after(); }
       return;
     }
     if (msg.t === 'act' && c.pid && msg.a && typeof msg.a === 'object') {
@@ -577,37 +653,46 @@ function wireHost(c) {
       if (e) c.send({ t: 'err', m: e }); else after();
     }
   });
-  c.on('close', () => {
-    conns = conns.filter(x => x !== c);
-    if (!G) { lobby = lobby.filter(x => x.id !== c.pid); broadcast(); if (mode === 'online') showLobby(); }
-    else { const p = G.players.find(x => x.id === c.pid); if (p) toast(p.name + ' bağlantını itirdi — eyni linklə qayıda bilər'); }
-  });
+  c.on('close', () => dropC(c));
 }
+/* Qonaq: əlaqə kəsilsə, bir dəqiqə ərzində özü yenidən qoşulur */
 async function joinOnline(cd) {
   cd = (cd || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{5}$/.test(cd)) { onl('Kod 5 simvoldan ibarət olmalıdır'); return; }
-  closeNet(); onl('Qoşulur…');
+  leave(); onl('Otaq axtarılır…');
   if (!await loadPeer()) { onl('Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'); return; }
-  code = cd; G = null; V = null; mode = 'online'; render();
-  let got = false;
-  peer = new Peer();
-  peer.on('open', () => {
-    hostConn = peer.connect(PFX + cd.toLowerCase(), { reliable: true });
-    hostConn.on('open', () => hostConn.send({ t: 'hello', id: me, name: myName() }));
-    hostConn.on('data', msg => {
-      if (!msg || typeof msg !== 'object') return;
-      got = true;
-      if (msg.t === 'st') {
-        lobby = msg.lobby || []; onl('');
-        if (!msg.V) { V = null; render(); showLobby(); }
-        else { V = msg.V; if (V.tLeft != null) localDeadline = Date.now() + V.tLeft; $('room').hidden = true; $('menu').hidden = true; render(); }
-      } else if (msg.t === 'full') { onl(msg.m || 'Otaq doludur'); closeNet(); mode = null; $('menu').hidden = false; }
-      else if (msg.t === 'err') toast(msg.m);
-    });
-    hostConn.on('close', () => { if (mode === 'online') { toast('Otaq sahibi ilə əlaqə kəsildi'); $('st').textContent = 'Əlaqə kəsildi — otaq sahibinin səhifəsi açıq olmalıdır'; } });
-    setTimeout(() => { if (!got && mode === 'online' && !isHost) { closeNet(); mode = null; $('menu').hidden = false; onl('Otaq tapılmadı və ya otaq sahibinin səhifəsi bağlıdır'); } }, 25000);
+  code = cd; mode = 'online'; const p = peer = new Peer();
+  p.on('open', () => { if (p === peer && !hostConn) { clearInterval(hbT); hbT = setInterval(tick, 1000); link(); } });
+  p.on('error', e => {
+    if (p !== peer) return; const t = e && e.type;
+    if (V || lobby.length) { if (t === 'peer-unavailable') lost(hostConn); return; }
+    kick(t === 'peer-unavailable' ? 'Bu kodla otaq tapılmadı. Kodu yoxlayın, otaq sahibinin səhifəsi açıq olmalıdır.' : 'Bağlantı xətası: ' + (t || e));
   });
-  peer.on('error', e => { const t = e && e.type; closeNet(); mode = null; $('menu').hidden = false; onl(t === 'peer-unavailable' ? 'Bu kodla otaq tapılmadı (otaq sahibinin səhifəsi açıq olmalıdır)' : 'Bağlantı xətası: ' + (t || e)); });
+  p.on('disconnected', () => { if (p === peer) setTimeout(() => { try { if (p === peer && !p.destroyed) p.reconnect(); } catch (e) {} }, 2000); });
+}
+function lost(c) {
+  if (c !== hostConn || isHost || mode !== 'online') return; hostConn = null; heard = 0; if (c) try { c.close(); } catch (e) {}
+  if (!V && !lobby.length) { kick('Otaq tapılmadı və ya otaq sahibinin səhifəsi bağlıdır.'); return; }
+  if (!lostAt) { lostAt = Date.now(); toast('Əlaqə kəsildi, yenidən qoşulur…'); if (V) render(); }
+  clearTimeout(linkT); linkT = setTimeout(link, 2000);
+}
+function link() {
+  clearTimeout(linkT); if (!peer || isHost || hostConn) return; if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} linkT = setTimeout(link, 2000); return; }
+  const c = hostConn = peer.connect(PFX + code.toLowerCase(), { reliable: true }); let ok = false;
+  c.on('open', () => c.send({ t: 'hello', id: me, name: myName() }));
+  c.on('close', () => lost(c));
+  c.on('data', msg => {
+    if (c !== hostConn || !msg || typeof msg !== 'object') return; ok = true; heard = Date.now();
+    if (lostAt) { lostAt = 0; toast('Əlaqə bərpa olundu'); }
+    if (msg.t === 'st') {
+      lobby = msg.lobby || []; onl('');
+      if (!msg.V) { V = null; $('win').hidden = true; render(); showLobby(); }
+      else { V = msg.V; if (V.tLeft != null) localDeadline = Date.now() + V.tLeft; $('room').hidden = true; $('menu').hidden = true; render(); }
+    } else if (msg.t === 'full') kick(String(msg.m || 'Otaq doludur').slice(0, 80));
+    else if (msg.t === 'bye') hostGone('Otaq sahibi otağı bağladı.');
+    else if (msg.t === 'err') toast(String(msg.m).slice(0, 80));
+  });
+  setTimeout(() => { if (!ok) lost(c); }, V || lobby.length ? 8000 : 25000);
 }
 $('mNew').onclick = createOnline;
 $('mJoin').onclick = () => joinOnline($('code').value);
@@ -617,12 +702,12 @@ $('startB').onclick = () => {
   const list = lobby.slice(0, 4).map(p => ({ id: p.id, name: p.name })).concat(BOTN.slice(0, 4 - lobby.length).map((n, i) => ({ id: 'bot' + i, name: n, bot: true })));
   G = OK.newGame(list); OK.newRound(G); rackKey = null; $('room').hidden = true; after();
 };
-$('roomMenu').onclick = () => { $('room').hidden = true; $('close').hidden = true; closeNet(); mode = null; G = V = null; render(); $('menu').hidden = false; };
+$('roomMenu').onclick = () => { leave(); $('close').hidden = true; onl(''); $('menu').hidden = false; };
 function copy(t, el) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Kopyalandı'), () => { el.select && el.select(); toast('Kopyalamaq üçün Ctrl+C'); }); }
 $('copyL').onclick = () => copy($('link').value, $('link'));
 
 const q = new URLSearchParams(location.search).get('otaq');
-if (q) { $('code').value = q.toUpperCase(); joinOnline(q); }
+if (q) { $('code').value = q.toUpperCase(); const h = held(q); if (h) reopen(h); else joinOnline(q); }
 </script>
 </body>
 </html>

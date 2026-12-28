@@ -159,7 +159,7 @@
       }
       /* təkəm və rəqib topa daha yaxındır: qapını bağla */
       var foe = 1e9; S.P.forEach(function (o) { if (o.team !== p.team) foe = Math.min(foe, Math.hypot(o.x - X, o.y - Y) + ((o.x - X) * q < 0 ? 70 : 0)); });
-      if (S.c.fmt === 1 && level && foe + 12 < mine && Math.hypot(b.x - p.x, b.y - p.y) > 50) {
+      if (S.c.fmt === 1 && level && S.still < 75 && foe + 12 < mine && Math.hypot(b.x - p.x, b.y - p.y) > 50) {
         var hx = -q * (f.w - 6) - X, hy = -Y, hl = Math.hypot(hx, hy) || 1, hd = Math.max(Math.min(hl, 60), hl * .5); return move(X + hx / hl * hd, Y + hy / hl * hd);
       }
       /* nişan: qapının rəqiblərdən uzaq küncü */

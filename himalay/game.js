@@ -200,4 +200,6 @@
   const code = (location.hash.match(/^#([A-Za-z0-9]{5})$/) || [])[1]; if (code) { $('code').value = code.toUpperCase(); $('lead').textContent = `Dostunuz sizi ${code.toUpperCase()} otağına çağırır.`; }
   label(); if (code) $('go').textContent = 'Dostunuza qoşul'; $('menu').hidden = false; $('load').hidden = true; requestAnimationFrame(frame);
   if (location.hostname === 'localhost') window.__H = { E, W, V, me, env, others, inp, keys, spawn, start, get t() { return t; }, get sv() { return sv; }, get playing() { return playing; }, setYaw(y, p) { yaw = y; pitch = p; look = 9; } };
+  /* Platformadan çıxış: qalanlar dərhal xəbər tutur */
+  window.TNTLeave = () => { if (N.on) N.leave(); };
 })();

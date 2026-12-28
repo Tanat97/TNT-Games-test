@@ -169,4 +169,6 @@
   $('bNew').onclick = () => N.create(who()); $('bJoin').onclick = () => N.join($('code').value, who()); $('bBack').onclick = () => N.resume();
   $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
   addEventListener('focus', profile); home(''); const h = decodeURIComponent(location.hash.slice(1)), l = N.last(); if (/^[A-Za-z0-9]{5}$/.test(h)) { $('code').value = h.toUpperCase(); if (l && l.host && l.code === h.toUpperCase()) N.resume(); else N.join(h, who()); }
+  /* Platformadan çıxış: qalanlar dərhal xəbər tutur */
+  window.TNTLeave = () => { if (N.on) N.leave(); };
 })();

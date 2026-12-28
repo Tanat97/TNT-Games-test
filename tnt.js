@@ -105,7 +105,11 @@
      Bütün oyunlar PeerJS işlədir: otağı yaradan sabit adla Peer açır, qoşulan isə həmin ada connect() edir.
      Həmin ad hər iki tərəfdə eynidir, ona görə səs otağının adı kimi platformaya göndərilir. */
   if (gameId && window.parent !== window) {
-    var vRoom = null, vT = 0;
+    var vRoom = null, vT = 0, rT = 0, lostAt = 0;
+    var HASH = /^(sahmat|sashki|domino|adi|butulka|dino|gece|himalay|kelle|krab|mafia|patrul|tennis)$/;
+    /* Qonaq da otağın linkini bilir: dəvət göndərə bilir və səhifə yenilənəndə həmin otağa qayıdır */
+    var inRoom = function (id) { var code = String(id).split('-').pop().toUpperCase(); clearTimeout(rT); post({ type: 'tnt-room', game: gameId, suffix: (HASH.test(gameId) ? '#' : '?otaq=') + code, keep: true }); };
+    var noRoom = function (ms) { clearTimeout(rT); rT = setTimeout(function () { lostAt = 0; post({ type: 'tnt-room', game: gameId, suffix: null }); }, ms); };
     var enter = function (id) { clearTimeout(vT); if (vRoom !== id) { vRoom = id; post({ type: 'tnt-voice', room: id }); } };
     var bye = function (ms) { clearTimeout(vT); if (vRoom) vT = setTimeout(function () { vRoom = null; post({ type: 'tnt-voice', room: null }); }, ms); };
     /* Ehtiyat yol (relay.js): birbaşa əlaqə alınmayanda mesajlar Firebase üzərindən gedir */
@@ -124,6 +128,9 @@
     /* ---------- otaqdakı oyunçular ----------
        Hər tərəf öz profilini (uid + nikneym) gizli __tnt mesajı ilə göndərir, otağı yaradan siyahını hamıya paylayır.
        Bu mesajlar oyuna çatmır. Siyahı oyunçuya toxunanda qısa profil və hədiyyə üçün lazımdır. */
+    var peers = [];
+    /* Səhifə yenilənir və ya bağlanır: əlaqə dərhal və səliqəli bağlanır ki, rəqib gözləmə rejiminə keçsin, otaq adı isə boşalsın */
+    window.addEventListener('pagehide', function () { peers.forEach(function (p) { p.tntKeep = false; try { p.destroy(); } catch (e) {} }); clearTimeout(rT); });
     var ros = {}, conns = [], alias = '', lastGift = 0;
     var mine = function () { try { var u = window.parent.TNTMe(); return u && u.uid ? { uid: String(u.uid), nick: String(u.nick || ''), as: alias } : null; } catch (e) { return null; } };
     var okP = function (p) { return p && typeof p.uid === 'string' && /^[\w-]{4,128}$/.test(p.uid) ? { uid: p.uid, nick: String(p.nick || '').slice(0, 40), as: String(p.as || '').slice(0, 40) } : null; };
@@ -136,7 +143,7 @@
       var own = c.send = function (m) { if (m && typeof m === 'object' && typeof m.name === 'string' && m.name && !alias) { alias = m.name.slice(0, 40); setTimeout(function () { var u = mine(); if (u && c.open) try { x.raw({ __tnt: 'me', p: u }); } catch (e) {} }, 900); } return send.apply(c, arguments); };
       c.emit = function (n, m) {
         if (n === 'open') { if (c.send !== own) { send = c.send; c.send = own; } hello(); }   // ehtiyat yol send-i dəyişir
-        if (n === 'close') { conns = conns.filter(function (y) { return y !== x; }); if (host) setTimeout(share, 50); else ros = {}; }
+        if (n === 'close') { if (conns.indexOf(x) >= 0) lostAt = Date.now(); conns = conns.filter(function (y) { return y !== x; }); if (host) setTimeout(share, 50); else ros = {}; }
         if (n === 'data' && m && m.__tnt) {
           if (m.__tnt === 'me' && okP(m.p)) { x.p = okP(m.p); ros[x.p.uid] = x.p; if (host) share(); }
           if (m.__tnt === 'all' && !host && Array.isArray(m.l)) { ros = {}; m.l.slice(0, 40).forEach(function (p) { p = okP(p); if (p) ros[p.uid] = p; }); }
@@ -188,6 +195,10 @@
       labels(function (p) { if (p.bot && !k[p.name]) { k[p.name] = 1; l.push({ bot: true, name: p.name }); } });
       Object.keys(seen).forEach(function (n) { if (!k[n]) l.push({ bot: true, name: n }); }); return l.slice(0, 40);
     };
+    /* Otaqda başqa oyunçu varmı (əlaqəsi indicə kəsilən də sayılır): platforma çıxışdan əvvəl soruşur */
+    window.TNTOnline = function () { var n = conns.filter(function (x) { return x.c.open; }).length; return n || vRoom && Date.now() - lostAt < 60000 ? Math.max(1, others().length || n) : 0; };
+    /* Platforma oyunu bağlayır: oyun məğlubiyyəti yazır və rəqibə xəbər verir (hər oyunda window.TNTLeave) */
+    window.TNTOut = function () { try { if (window.TNTLeave) window.TNTLeave(); } catch (e) { console.warn('çıxış', e); } };
     window.TNTGift = function (to, g, q) { var u = mine(); if (!u || !ros[to]) return false; sendAll({ __tnt: 'gift', to: to, g: g, q: q, from: u.nick }); return true; };
 
     var wrap = function (P) {
@@ -196,7 +207,7 @@
       EE = EE.constructor;
       var W = class extends P {
         constructor(id, o) {
-          super(id, Object.assign({}, o, { config: iceConfig() }));
+          super(id, Object.assign({}, o, { config: iceConfig() })); clearTimeout(rT);
           var self = this, wake = function () { if (!document.hidden && !self.destroyed && self.disconnected) try { self.reconnect(); } catch (e) {} };
           // Oyunçu linki göndərmək üçün başqa tətbiqə keçib qayıdanda otaq dərhal yenidən əlçatan olsun
           document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake);
@@ -208,7 +219,7 @@
               hook(c, true); var go = adopt(c, p); self.superEmit('connection', c); go();
             });
           });
-          this.tntT = setTimeout(function () { self.solo(); }, 7000);
+          peers.push(this); this.tntT = setTimeout(function () { self.solo(); }, 7000);
           this.on('close', function () { bye(2500); });
         }
         connect(id, o) {
@@ -229,7 +240,7 @@
               c.on('close', function () { if (!taken) h.close(); });
             }, this.tntSolo ? 0 : turn ? 7000 : 3000);
             setTimeout(function () { var pc = c.peerConnection; if (!c.open && pc && pc.remoteDescription && pc.signalingState !== 'closed') post({ type: 'tnt-net' }); }, 11000);
- c.on('open', function () { t = setTimeout(function () { if (c.open) enter(id); }, 800); }); c.on('close', function () { clearTimeout(t); if (vRoom === id) bye(15000); }); }
+ c.on('open', function () { t = setTimeout(function () { if (c.open) { enter(id); inRoom(id); } }, 800); }); c.on('close', function () { clearTimeout(t); if (vRoom === id) bye(15000); }); }
           return c;
         }
         superEmit() { return super.emit.apply(this, arguments); }
@@ -256,7 +267,8 @@
               x.t = setInterval(function () {
                 var pc = x.c.peerConnection, d = pc && pc.localDescription;
                 if (self.destroyed || x.c.open || !d || pc.signalingState !== 'have-local-offer') { clearInterval(x.t); x.t = 0; return; }
-                if (++x.n > 7) { clearInterval(x.t); x.t = 0; self.emitError(type, err); return; }
+                if (x.n === 2) post({ type: 'tnt-seek' });
+                if (++x.n > 5) { clearInterval(x.t); x.t = 0; self.emitError(type, err); return; }
                 try { self.socket.send({ type: 'OFFER', dst: x.id, payload: { sdp: { type: d.type, sdp: d.sdp }, type: 'data', connectionId: x.c.connectionId, metadata: x.c.metadata, label: x.c.label, reliable: x.c.reliable, serialization: x.c.serialization } }); } catch (e) {}
               }, 2000);
               return;
@@ -271,7 +283,7 @@
         }
         destroy() {
           if (this.tntKeep) return;                                // PeerJS öz xətasına görə bağlamaq istəyir, ehtiyat yol isə işləyir
-          bye(2500); clearTimeout(this.tntT);
+          bye(2500); noRoom(1500); clearTimeout(this.tntT);
           if (this.tntH) this.tntH.close(); (this.tntR || []).forEach(function (x) { try { x.close(); } catch (e) {} });
           return super.destroy();
         }
@@ -282,11 +294,19 @@
     try { Object.defineProperty(window, 'Peer', { configurable: true, enumerable: true, get: function () { return Cur; }, set: function (P) { Cur = wrap(P); } }); } catch (e) {}
   }
 
+  /* Telefonda klaviatura və siçan izahları göstərilmir: .tnt-pc yalnız kompüterdə, .tnt-tap yalnız toxunma ekranında görünür */
+  try {
+    var tap = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer:fine)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
+    document.documentElement.classList.add(tap ? 'tnt-istap' : 'tnt-ispc');
+    document.write('<style>.tnt-istap .tnt-pc,.tnt-ispc .tnt-tap{display:none!important}</style>');
+  } catch (e) {}
   window.TNT = {
     GAMES: GAMES, levelOf: levelOf, xpFor: xpFor, rankOf: rankOf, game: gameId, ice: iceConfig, ord: ord, dat: dat, OLD_DESC: OLD_DESC,
     /* r = { result: 'win'|'loss'|'draw', mode: 'bot'|'online', level: 0|1|2 } */
-    report: function (game, r) { post({ type: 'tnt-result', game: game, result: r.result, mode: r.mode, level: r.level | 0 }); },
+    /* r.id verilibsə, həmin oyunun nəticəsi səhifə yenilənsə də bir dəfə yazılır */
+    report: function (game, r) { if (r.id) try { var k = 'tnt-r-' + game + '-' + r.id; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, 1); } catch (e) {} post({ type: 'tnt-result', game: game, result: r.result, mode: r.mode, level: r.level | 0 }); },
     /* suffix: oyunun öz dəvət hissəsi, məs. '#AB12C' və ya '?otaq=AB12C' */
-    room: function (suffix) { if (gameId) post({ type: 'tnt-room', game: gameId, suffix: suffix }); }
+    /* keep: oyun səhifə yenilənəndə otağı özü bərpa edir, ona görə kod ünvanda saxlanır */
+    room: function (suffix, keep) { if (gameId) { if (rT) clearTimeout(rT); post({ type: 'tnt-room', game: gameId, suffix: suffix, keep: !!keep }); } }
   };
 })();

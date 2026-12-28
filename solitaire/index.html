@@ -2,7 +2,7 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<script src="../tnt.js?v=42"></script>
+<script src="../tnt.js?v=43"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Solitaire Classic</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -277,7 +277,7 @@ function dropTarget(d) {
   const ov = (x, y, w, h) => Math.max(0, Math.min(r.x + cw, x + w) - Math.max(r.x, x)) * Math.max(0, Math.min(r.y + ch, y + h) - Math.max(r.y, y));
   let best = null, ba = 0;
   const test = (dst, x, y, h) => { if (same(dst, d.src) || !canPlace(d.ids, dst)) return; const a = ov(x, y, cw, h); if (a > ba) { ba = a; best = dst; } };
-  for (let i = 0; i < 4; i++) test({ t: 'found', i }, X(3 + i), top, ch);
+  for (let i = 0; i < 4; i++) test({ t: 'found', i }, M.f(i)[0], M.f(i)[1], ch);
   for (let i = 0; i < 7; i++) { const p = S.tab[i], last = p.length ? pos[p[p.length - 1]].y : tabY; test({ t: 'tab', i }, X(i), tabY, last - tabY + ch); }
   return best;
 }

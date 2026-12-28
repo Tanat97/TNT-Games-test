@@ -86,7 +86,7 @@ function start(i) {
   G = { m, L, x: L.start[0], y: L.start[1], a: 0, run: 0, trace: 0, peak: 0, chips: 0, done: 0, t: 0, emp: 1 + save.up.emp, help: 1 + save.up.help, empT: 0, zap: 0, zoom: 0, seen: false, sees: 0 };
   mode = 'play'; ['hub', 'end', 'pause', 'shop'].forEach(k => show(k, false)); show('hud');
   $('hname').textContent = m.name; hudAll();
-  toast(i === 0 ? 'WASD, oxlar və ya barmağınızla sürüşdürərək hərəkət edin' : 'Sarı ox sizi terminala aparır', i ? 3200 : 7000);
+  toast(i === 0 ? document.documentElement.classList.contains('tnt-istap') ? 'Barmağınızı ekranda sürüşdürərək hərəkət edin' : 'WASD, oxlar və ya siçanla sürüşdürərək hərəkət edin' : 'Sarı ox sizi terminala aparır', i ? 3200 : 7000);
   if (document.activeElement) document.activeElement.blur();
 }
 function hudAll() {
@@ -113,7 +113,7 @@ cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; joy = { i
 cv.addEventListener('pointermove', e => { if (!joy || e.pointerId !== joy.id) return; let x = e.clientX - joy.x, y = e.clientY - joy.y; const l = Math.hypot(x, y), k = l > 44 ? 44 / l : 1; joy.dx = x * k / 44; joy.dy = y * k / 44; $('stick').firstElementChild.style.transform = `translate(${x * k}px,${y * k}px)`; });
 const joyEnd = () => { joy = null; $('stick').hidden = true; }; cv.addEventListener('pointerup', joyEnd); cv.addEventListener('pointercancel', joyEnd);
 $('actb').onclick = () => act(); $('empb').onclick = () => { emp(); $('empb').blur(); }; $('pauseb').onclick = () => pause(true); $('resume').onclick = () => pause(false); $('restart').onclick = () => start(sel); $('quit').onclick = toHub;
-function pause(on) { mode = on ? 'pause' : 'play'; show('pause', on); if (on) $('resume').focus(); else document.activeElement.blur(); }
+function pause(on) { if (mode !== (on ? 'play' : 'pause')) return; mode = on ? 'pause' : 'play'; show('pause', on); if (on) $('resume').focus(); else document.activeElement.blur(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(true); });
 
 const nearTerm = () => G.L.terms.find(t => !t.ok && Math.hypot(t.x - G.x, t.y - G.y) < 1.45);
@@ -153,7 +153,8 @@ function win() {
   mode = 'end'; sfx('win'); const clean = G.peak < 50, all = G.chips === G.L.chips.length, st = 1 + clean + all, old = save.stars[sel] || 0;
   const pay = Math.round((60 + sel * 30) * (old ? .4 : 1)) + G.chips * 25 + (clean ? 40 : 0);
   save.earned += pay; save.stars[sel] = Math.max(old, st); store();
-  if (!old && window.TNT) TNT.report('xaker', { result: 'win', mode: 'bot', level: sel < 3 ? 0 : sel < 6 ? 1 : 2 });   // hər missiyanın ilk keçilişi endPanel(true, st, pay, clean, all);
+  if (!old && window.TNT) TNT.report('xaker', { result: 'win', mode: 'bot', level: sel < 3 ? 0 : sel < 6 ? 1 : 2 });   // hər missiyanın ilk keçilişi
+  endPanel(true, st, pay, clean, all);
 }
 function endPanel(ok, st, pay, clean, all) {
   const last = sel === MISSIONS.length - 1; $('end').className = 'modal ' + (ok ? 'ok' : 'bad');

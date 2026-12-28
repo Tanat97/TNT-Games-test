@@ -84,7 +84,7 @@ summary{cursor:pointer;font-weight:700;padding:8px 0}ul{margin:0;padding-left:20
 #who{display:flex;gap:10px;align-items:center}#who small{display:block;color:var(--dim)}
 .face{flex:none;width:36px;height:36px;border-radius:3px;overflow:hidden;background:var(--k,#7a5a2c);display:grid;place-items:center;font-weight:800;color:#fff;text-decoration:none}.face img{width:100%;height:100%;object-fit:cover}
 .big{font:800 46px/1 'Alegreya SC',serif;letter-spacing:.12em;text-align:center;font-variant-numeric:lining-nums;user-select:text;-webkit-user-select:text}
-ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}ol.one{grid-template-columns:1fr}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}ol.one{grid-template-columns:1fr}@media(max-width:400px){ol{grid-template-columns:1fr}}
 li.p{display:flex;align-items:center;gap:8px;min-width:0;background:#100c09;padding:5px 8px;border-radius:3px}li.p span:not(.face){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}li.p em{font-style:normal;color:var(--dim)}li.p em.mf{color:#ff7d76}li.mine{box-shadow:inset 3px 0 var(--amb)}
 li.p button{min-height:36px;padding:0 10px}li.p svg{flex:none;width:20px;fill:none;stroke:#7fcf6b;stroke-width:2.200;stroke-linecap:round}li.p svg.no{stroke:#ff7d76}
 .mic{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:4px;padding:10px}.mic p{flex:1;line-height:1.25}

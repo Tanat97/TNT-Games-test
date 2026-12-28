@@ -2,7 +2,7 @@
 <html lang="az">
 <head>
 <meta charset="utf-8">
-<script src="../tnt.js?v=42"></script>
+<script src="../tnt.js?v=43"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Köz Karvanı</title>
 <style>
@@ -38,6 +38,7 @@ input,select{font:inherit;color:var(--ink);background:#1b1236;border:2px solid #
 #touch{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0);display:flex;justify-content:space-between;padding:1.5vmin;pointer-events:none}
 #touch div{display:flex;gap:1.5vmin}
 #touch button{pointer-events:auto;width:clamp(54px,17vmin,96px);height:clamp(54px,17vmin,96px);font-size:clamp(22px,7vmin,38px);padding:0;border-radius:50%;background:rgba(38,26,66,.6);touch-action:none}
+#touch:not(.duo) .p2{display:none}#touch.duo [data-k=swap]{display:none}#touch.duo{gap:10px}#touch.duo button{width:clamp(44px,12.500vmin,84px);height:clamp(52px,14vmin,84px);border-color:#ff9a3c}#touch.duo [data-p]{border-color:#59c7ff}
 @media (max-aspect-ratio:1/1){#touch{bottom:12vh}#hud{position:fixed;flex-wrap:wrap;gap:.4em .5em;padding:.7em;font-size:13px}#hint{order:9;flex-basis:100%}#hud b:first-child{flex:1}}
 @media (max-aspect-ratio:1/1){.veil{position:fixed;font-size:14px}#rSeats{grid-template-columns:1fr 1fr}#levels{grid-template-columns:repeat(2,1fr)}#toast{position:fixed}}
 /* Telefon yana çevriləndə və planşet */
@@ -55,8 +56,8 @@ input,select{font:inherit;color:var(--ink);background:#1b1236;border:2px solid #
     <button id="bSwap"></button><button id="bAgain"></button><button id="bPause"></button>
   </div>
   <div id="touch" hidden>
-    <div><button data-k="left" aria-label="Sol">◀</button><button data-k="right" aria-label="Sağ">▶</button></div>
-    <div><button data-k="swap" aria-label="Dəyiş">⇄</button><button data-k="jump" aria-label="Tullan">▲</button></div>
+    <div><button data-k="left" aria-label="Sol">◀</button><button data-k="right" aria-label="Sağ">▶</button><button class="p2" data-k="jump" aria-label="Tullan">▲</button></div>
+    <div><button class="p2" data-k="left" data-p="1" aria-label="İkinci çıraq: sol">◀</button><button class="p2" data-k="right" data-p="1" aria-label="İkinci çıraq: sağ">▶</button><button data-k="swap" aria-label="Dəyiş">⇄</button><button data-k="jump" data-p="1" aria-label="Tullan">▲</button></div>
   </div>
   <div id="menu" class="veil">
     <h1>Köz Karvanı</h1>
@@ -86,6 +87,6 @@ input,select{font:inherit;color:var(--ink);background:#1b1236;border:2px solid #
 </div>
 <script src="engine.js?v=2"></script>
 <script src="net.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>

@@ -205,7 +205,7 @@
   function net(dt) {
     if (!N.on) return; sendT -= dt; if (sendT <= 0 && G.mode === 'net') { sendT = 0.05; const p = P[G.me], r = v => Math.round(v * 1000) / 1000; N.state([r(p.x + p.ox), r(p.y + p.oy), r(p.z + p.oz), r(p.tilt), p.hold, 0]); }
     pingT -= dt; if (pingT <= 0) { pingT = 1; $('ping').textContent = N.host ? '' : N.ping + ' ms'; }
-    if (G.phase === 'wait' && G.mode === 'net') { G.lost += dt; if (G.lost > 30) { G.phase = 'over'; done(true, 'Rəqib oyuna qayıtmadı.'); } }
+    if (G.phase === 'wait' && G.mode === 'net') { G.lost += dt; if (G.lost > 3 && (G.lost | 0) !== G.qs) { G.qs = G.lost | 0; big('Gözləyin', 'Rəqib qayıtmasa, ' + Math.max(0, 45 - G.qs) + ' saniyəyə qələbə sizindir', 2000); } if (G.lost > 45) { if (N.alive()) { G.phase = 'over'; done(true, 'Rəqib oyuna qayıtmadı.'); } else { G.reported = true; N.leave(); openMenu(); $('stat').textContent = 'Əlaqə bərpa olunmadı. Bu matçın nəticəsi yazılmadı.'; } } }
   }
   const snap = () => { const M = G.M; return { best: M.best, first: M.first, pts: M.pts, games: M.games, hist: M.hist, flip: M.flip, mid: M.mid, exp: M.exp, expSrv: M.expSrv, expAt: M.expAt, over: M.over, clock: M.clock }; };
   function hostStart() { if (!N.host || !N.seats[1]) return; const first = Math.random() < 0.5 ? 0 : 1; G.reported = false; N.event({ k: 'go', first, best: G.best }); netBegin(first, G.best); }
@@ -226,23 +226,29 @@
     if (m.k === 'pt' && m.r === G.rn && (m.w === -1 || m.w === 0 || m.w === 1)) { const boss = !G.R || G.R.hit < 0 ? G.sv : other(G.R.hit); if (boss !== foe) return; if (isFinite(m.c)) G.M.clock = +m.c; finish({ w: m.w, why: String(m.y) }); }
   };
   N.hooks.room = fresh => {
-    if (fresh) { try { if (window.TNT) TNT.room('#' + N.code); } catch (e) { /* standalone */ } $('stat').textContent = ''; $('codeBig').textContent = N.code; $('setup').hidden = true; $('room').hidden = false; $('lead').textContent = N.host ? 'Linki dostunuza göndərin.' : 'Otağa qoşuldunuz.'; }
+    if (fresh) { try { if (window.TNT) TNT.room('#' + N.code, N.host); } catch (e) { /* standalone */ } $('stat').textContent = ''; if (back && N.host) { const h = back; back = null; G.names = h.names; mate = h.mate; G.bot = null; G.again = [false, false]; G.reported = false; begin('net', 0, h.M.first, h.M.best); Object.assign(G.M, h.M); S.flip(G.M.flip); G.rn = h.rn; G.phase = 'wait'; G.lost = 0; $('setup').hidden = true; board(); big('Gözləyin', 'Rəqib qoşulur…', 3000); return; } $('codeBig').textContent = N.code; $('setup').hidden = true; $('room').hidden = false; $('lead').textContent = N.host ? 'Linki dostunuza göndərin.' : 'Otağa qoşuldunuz.'; }
     if (G.mode === 'net') { [0, 1].forEach(i => { if (N.seats[i]) G.names[i] = N.seats[i].name; }); board(); }
   };
-  let mate = null;
+  let mate = null, back = null;
+  /* Otağı quran səhifəni yeniləsə, matç həmin kodla və hesabla davam edir */
+  const HOLD = 'tennis-hold', hold = () => { try { if (N.host && G.mode === 'net' && G.phase !== 'over') sessionStorage.setItem(HOLD, JSON.stringify({ code: N.code, at: Date.now(), M: snap(), rn: G.rn, names: G.names, mate: N.seats[1] ? N.seats[1].key : mate })); else sessionStorage.removeItem(HOLD); } catch (e) { /* blocked */ } };
+  const held = c => { try { const h = JSON.parse(sessionStorage.getItem(HOLD)); return h && h.code === c.toUpperCase() && Date.now() - h.at < 300000 ? h : null; } catch (e) { return null; } };
+  setInterval(() => { if (G.mode === 'net' && N.host) hold(); }, 1000);
+  addEventListener('pagehide', () => { if (N.on) hold(); });
+  window.TNTLeave = () => { if (G.mode === 'net' && G.phase !== 'over' && !G.reported) { G.reported = true; try { if (window.TNT) TNT.report('tennis', { result: 'loss', mode: 'online', level: 1 }); } catch (e) { /* standalone */ } } if (N.on) N.leave(); };
   N.hooks.seat = (what, name, i) => {
     if (what === 'joined' && N.host) { const k = N.seats[1] && N.seats[1].key; if (G.mode === 'net' && G.phase === 'wait' && k === mate) setTimeout(resume, 60); else { mate = k; Snd.beep(); toast(name + ' qoşuldu'); setTimeout(hostStart, 500); } }
     else if (what === 'back' && N.host && G.mode === 'net') setTimeout(resume, 60);
-    else if (what === 'again') { if (G.mode === 'net' && G.phase !== 'over') { G.phase = 'wait'; G.lost = -30; G.b = null; } }
+    else if (what === 'again') { if (G.mode === 'net' && G.phase !== 'over') { if (G.phase !== 'wait') G.lost = 0; G.phase = 'wait'; G.b = null; G.plan = null; } }
     else if (what === 'lost' && G.mode === 'net' && G.phase !== 'over') { G.phase = 'wait'; G.lost = 0; G.b = null; G.plan = null; }
     else if (what === 'left') { toast(name + ' oyundan çıxdı'); if (G.mode === 'net') gone(); }
   };
   function resume() { if (G.phase === 'over' || !G.M) return; G.phase = 'dead'; N.event({ k: 'sync', M: snap(), r: G.rn + 1 }); ready(1); big('Davam edirik', '', 1200); }
-  function gone() { if (G.phase === 'over') { $('eGo').hidden = true; return; } const played = TT.total(G.M) + G.M.games[0] + G.M.games[1] > 0; G.phase = 'over'; G.b = null; if (played) done(true, 'Rəqib matçı yarımçıq tərk etdi.'); else openMenu(); }
-  N.hooks.status = s => { $('stat').textContent = { wait: 'Qoşulur…', nolib: 'Onlayn hissə yüklənmədi. İnterneti yoxlayın.', error: 'Otaq açılmadı. Bir az sonra yenidən yoxlayın.', badcode: 'Otaq kodu 5 işarədən ibarətdir.' }[s] || ''; };
+  function gone() { if (G.phase === 'over') { $('eGo').hidden = true; return; } G.phase = 'over'; G.b = null; done(true, 'Rəqib matçı yarımçıq tərk etdi.'); }
+  N.hooks.status = s => { $('stat').textContent = { wait: back ? 'Matç bərpa olunur…' : 'Otaq axtarılır…', nolib: 'Onlayn hissə yüklənmədi. İnterneti yoxlayın.', error: 'Otaq açılmadı. Bir az sonra yenidən yoxlayın.', badcode: 'Otaq kodu 5 işarədən ibarətdir.' }[s] || ''; };
   N.hooks.end = (why, was) => {
     const t = { nohost: 'Bu otaq tapılmadı. Kodu yoxlayın.', full: 'Otaq doludur: artıq iki nəfər oynayır.', closed: 'Rəqib otağı bağladı.', gone: 'Otaqla əlaqə kəsildi.', error: 'Qoşulmaq alınmadı. Yenidən yoxlayın.' }[why] || '';
-    if (was && G.mode === 'net' && G.phase !== 'over' && why === 'closed' && TT.total(G.M) + G.M.games[0] + G.M.games[1] > 0) { G.phase = 'over'; G.b = null; done(true, 'Rəqib matçı yarımçıq tərk etdi.'); $('stat').textContent = t; return; }
+    if (was && G.mode === 'net' && G.phase !== 'over' && why === 'closed') { G.phase = 'over'; G.b = null; done(true, 'Rəqib matçı yarımçıq tərk etdi.'); $('stat').textContent = t; return; }
     if (G.mode === 'net' && G.phase === 'over') { $('eGo').hidden = true; toast(t); return; } openMenu(); $('stat').textContent = t;
   };
 
@@ -252,20 +258,20 @@
   function labels() { $('snd').textContent = $('pSnd').textContent = Snd.on ? 'Səs: açıq' : 'Səs: bağlı'; $('ring').textContent = G.ring ? 'Nişan halqası: açıq' : 'Nişan halqası: bağlı'; document.querySelectorAll('#best button').forEach(b => { const on = +b.dataset.v === G.best; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
   $('best').onclick = e => { const b = e.target.closest('button'); if (b) { G.best = +b.dataset.v; store.set('tennis-best', G.best); labels(); } };
   $('lv').onclick = e => { const b = e.target.closest('button'); if (b) { G.reported = false; startBot(+b.dataset.v); } };
-  $('bNew').onclick = () => { Snd.wake(); N.create(myName()); }; $('bJoin').onclick = () => { Snd.wake(); N.join($('code').value, myName()); };
+  $('bNew').onclick = () => { back = null; Snd.wake(); N.create(myName()); }; $('bJoin').onclick = () => { Snd.wake(); N.join($('code').value, myName()); };
   $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
   $('rLeave').onclick = () => { N.leave(); openMenu(); };
   $('copyL').onclick = async () => { const u = new URL('#' + N.code, location.href.split('?')[0].split('#')[0]).href; let ok = false; try { await navigator.clipboard.writeText(u); ok = true; } catch (e) { const i = document.createElement('input'); i.value = u; document.body.append(i); i.select(); try { ok = document.execCommand('copy'); } catch (x) { /* no */ } i.remove(); } toast(ok ? 'Link kopyalandı' : 'Link kopyalanmadı. Kodu göndərin: ' + N.code); };
   $('snd').onclick = $('pSnd').onclick = () => { Snd.wake(); Snd.set(!Snd.on); labels(); }; $('ring').onclick = () => { G.ring = !G.ring; store.set('tennis-ring', G.ring ? '1' : '0'); labels(); };
   $('bMenu').onclick = () => pause(true); $('pGo').onclick = () => pause(false);
-  $('pOut').onclick = () => { const played = G.M && TT.total(G.M) + G.M.games[0] + G.M.games[1] > 0, wasNet = G.mode === 'net'; if (wasNet && played && !G.reported) { G.reported = true; try { if (window.TNT) TNT.report('tennis', { result: 'loss', mode: 'online', level: 1 }); } catch (e) { /* standalone */ } } if (N.on) N.leave(); openMenu(); };
+  $('pOut').onclick = () => { const wasNet = G.mode === 'net'; if (wasNet && G.phase !== 'over' && !G.reported) { G.reported = true; try { if (window.TNT) TNT.report('tennis', { result: 'loss', mode: 'online', level: 1 }); } catch (e) { /* standalone */ } } if (N.on) N.leave(); openMenu(); };
   $('eGo').onclick = () => { if (G.mode === 'net') { G.again[G.me] = true; N.event({ k: 'again' }); if (G.again[other(G.me)]) hostStart(); $('eGo').textContent = 'Rəqib gözlənilir…'; } else { G.reported = false; startBot(G.level); } };
   $('eOut').onclick = () => { if (N.on) N.leave(); openMenu(); };
 
   /* ---------- başlanğıc ---------- */
   function boot() {
     S.init(cv, 0); S.onstep = i => { if (i === G.me && mine()) Snd.step(); }; labels(); openMenu(); $('load').hidden = true; requestAnimationFrame(loop);
-    const code = (location.hash.match(/^#([A-Za-z0-9]{5})$/) || [])[1]; if (code) { $('code').value = code.toUpperCase(); N.join(code, myName()); }
+    const code = (location.hash.match(/^#([A-Za-z0-9]{5})$/) || [])[1]; if (code) { $('code').value = code.toUpperCase(); back = held(code); if (back) N.create(myName(), code.toUpperCase()); else N.join(code, myName()); }
   }
   window.TTGame = { G, P, inp, tick, draw, press, startBot };
   const fonts = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('italic 800 40px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1800))]).catch(() => {}) : Promise.resolve();

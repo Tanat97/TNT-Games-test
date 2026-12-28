@@ -51,6 +51,8 @@
     if (g.phase !== 'play') return 0;
     g.turn++; g.seq++;
     const n = g.bag.pop() || 0; if (n) g.drawn.push(n);
+    // Bütün daşlar çıxıb, amma heç kim kartını bitirməyib: bir az gözləyib qalan daşları özümüz qoyuruq ki, oyun ilişməsin
+    else if ((g.dry = (g.dry | 0) + 1) > 5) g.players.forEach(p => { if (!p.out) g.drawn.forEach(x => { if (!p.marks.includes(x) && !p.late.some(l => l.n === x) && p.cards.some(c => c.includes(x))) p.late.push({ n: x, at: g.turn }); }); });
     g.players.forEach(p => {
       if (n && !p.out && (p.bot || !g.manual) && p.cards.some(c => c.includes(n)))
         p.late.push({ n, at: g.turn + (p.bot && g.manual && rnd(1000) < MISS[g.level] * 1000 ? 1 + rnd(4) : 0) });

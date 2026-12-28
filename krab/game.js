@@ -305,4 +305,6 @@
   };
   Game.takeGift = () => { const g = Game.gift; if (!g) return; Game.gift = null; P.day = g.day; pearls(g.p); ['food', 'stone', 'coral'].forEach(r => own.stock[r] = Math.min(Math.max(own.stock[r], 9e9 > 0 ? K.cap(own.nest.l, own.b.filter(b => b.t === 'store').map(b => b.l)) : 0), own.stock[r] + 15 + g.s * 5)); save(); };
   Game.debug = { onEv, G, cam, inp, stats, simulate, stepMe, give, strike, me, rem, ground };
+  /* Platformadan çıxış: qalanlar dərhal xəbər tutur */
+  window.TNTLeave = () => { if (N.on) N.leave(); };
 })();

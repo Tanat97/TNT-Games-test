@@ -12,9 +12,9 @@
       away: n => n + ' ilə əlaqə kəsildi', awayText: 'Qayıdana qədər oyun dayanıb.', without: 'Onsuz davam edin', wonGuest: 'Növbəti səviyyəni otaq sahibi başladır.', netMenu: 'Oyun davam edir', netMenuText: 'Onlayn oyunda fasilə yoxdur: dostlarınız oynamağa davam edir.',
       net: { wait: 'Bağlantı qurulur…', nolib: 'Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.', error: 'Bağlantı alınmadı. Bir az sonra yenidən cəhd edin.', badcode: 'Kod 5 simvoldan ibarət olmalıdır.', nohost: 'Bu kodla otaq tapılmadı. Otaq sahibinin səhifəsi açıq olmalıdır.', gone: 'Otaq sahibi ilə əlaqə bərpa olunmadı.', full: 'Otaq doludur (4 nəfər).', started: 'Oyun artıq başlayıb. Otaq sahibi otağa qayıdanda qoşulun.', closed: 'Otaq sahibi otağı bağladı.' },
       say: { joined: n => n + ' qoşuldu', left: n => n + ' çıxdı', lost: n => n + ' ilə əlaqə kəsildi', back: n => n + ' qayıtdı', again: () => 'Əlaqə kəsildi, yenidən qoşulur…' },
-      again: 'Yenidən', pause: 'Fasilə', swap: 'Dəyişin (Q)', paused: 'Fasilə', pausedText: 'Esc: davam. R: səviyyə yenidən başlayır.', go: 'Davam edin', menu: 'Menyu', next: 'Növbəti',
+      again: 'Yenidən', pause: 'Fasilə', swap: matchMedia('(pointer:coarse)').matches ? 'Dəyişin' : 'Dəyişin (Q)', paused: 'Fasilə', pausedText: matchMedia('(pointer:coarse)').matches ? 'Oyun dayanıb.' : 'Esc: davam. R: səviyyə yenidən başlayır.', go: 'Davam edin', menu: 'Menyu', next: 'Növbəti',
       win: 'Mayak yandı!', winText: (n, t) => `Qığılcım: ${n}/3. Vaxt: ${t} san.`, end: 'Karvan çatdı!', endText: 'Bütün mayaklar yanır. Oynadığınız üçün sağ olun!',
-      keys: ['A D: hərəkət, W: tullanma (oxlar da olar). Q: o biri çıraq.', '1: A D W', '2: ← → ↑', '3: J L I', '4: Numpad 4 6 8', 'Geympad da işləyir.', '◀ ▶: hərəkət, ▲: tullanma, ⇄: o biri çıraq.', 'Birlikdə oynamaq üçün klaviatura və ya geympad qoşun.'] },
+      keys: ['A D: hərəkət, W: tullanma (oxlar da olar). Q: o biri çıraq.', '1: A D W', '2: ← → ↑', '3: J L I', '4: Numpad 4 6 8', 'Geympad da işləyir.', '◀ ▶: hərəkət, ▲: tullanma, ⇄: o biri çıraq.', 'Solda birinci çıraq, sağda ikinci çıraq: ◀ ▶ hərəkət, ▲ tullanma.'] },
     en: { tag: 'Lamps set out across the night desert. Nobody can cross by their own light.', solo: '1 player', many: n => n + ' players', play: 'Play', on: 'Sound: on', off: 'Sound: off', lang: 'Azərbaycanca',
       online: 'Play online', nameL: 'Your name', make: 'Create a room', joinB: 'Join', codeL: 'Room code', back: 'Back', room: 'Room', copy: 'Copy link', copied: 'Link copied', startB: 'Start', leaveB: 'Leave room', toRoom: 'Back to room',
       onlineText: 'Create a room and send the code to your friends. 2–4 players, each on their own device.', roomHost: 'Friends enter the code or open the link. You choose the level. Keep this page open until the game ends.', roomGuest: 'You are in the room. The host starts the game.',
@@ -38,7 +38,7 @@
     const old = JSON.parse(localStorage.getItem('koz-karvani') || '{}');
     if (Number.isInteger(old.open)) save.open = Math.max(1, Math.min(LEVELS.length, old.open));
     if (Array.isArray(old.best)) save.best = old.best.slice(0, LEVELS.length).map(n => Math.max(0, Math.min(3, n | 0)));
-    if ([1, 2, 3, 4].includes(old.humans)) save.humans = old.humans;
+    if ((matchMedia('(pointer:coarse)').matches ? [1, 2] : [1, 2, 3, 4]).includes(old.humans)) save.humans = old.humans;
     if (old.end) save.end = 1;
     save.done = Array.isArray(old.done) ? [...new Set(old.done)].filter(i => Number.isInteger(i) && i >= 0 && i < LEVELS.length) : LEVELS.map((d, i) => i).filter(i => i < save.open - 1 || (save.end && i === LEVELS.length - 1));
     if (old.lang === 'en') save.lang = 'en';
@@ -49,7 +49,7 @@
   const N = window.KozNet;
   let seq = 0, hist = [], ghost = [], err = [], wonAt = 0, netClock = 0, remote = [];     // online play
   let s = K.create(0, 2), mode = 'menu', solo = 0, chosen = save.open - 1, clock = 0;
-  const down = new Set(), touch = { left: false, right: false, jump: false };
+  const down = new Set(), touch = { left: false, right: false, jump: false }, touch2 = { left: false, right: false, jump: false }, coarse = matchMedia('(pointer:coarse)').matches;
   const L = () => TEXT[save.lang], li = () => save.lang === 'az' ? 0 : 1;
 
   /* ---------- sound ---------- */
@@ -102,11 +102,11 @@
   addEventListener('keyup', e => down.delete(e.code));
   addEventListener('blur', () => { release(); if (mode === 'play' && !N.on) pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); if (mode === 'play' && !N.on) pause(); } });
-  function release() { down.clear(); touch.left = touch.right = touch.jump = false; }
+  function release() { down.clear(); touch.left = touch.right = touch.jump = touch2.left = touch2.right = touch2.jump = false; }
   for (const b of document.querySelectorAll('#touch button')) {
-    const k = b.dataset.k;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); wake(); if (k === 'swap') swap(); else { touch[k] = true; try { b.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } } });
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { if (k !== 'swap') touch[k] = false; });
+    const k = b.dataset.k, T = () => b.dataset.p && duo() ? touch2 : touch;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); wake(); if (k === 'swap') swap(); else { T()[k] = true; try { b.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } } });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { if (k !== 'swap') T()[k] = false; });
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
   const padSwap = [];
@@ -119,7 +119,7 @@
     } else if (save.humans === 1) {
       for (const k of KEYS.slice(0, 2)) add(solo, { left: down.has(k.left), right: down.has(k.right), jump: down.has(k.jump) || down.has('Space') });
       add(solo, touch);
-    } else KEYS.forEach((k, i) => add(i, { left: down.has(k.left), right: down.has(k.right), jump: down.has(k.jump) }));
+    } else { if (duo()) { add(0, touch); add(1, touch2); } KEYS.forEach((k, i) => add(i, { left: down.has(k.left), right: down.has(k.right), jump: down.has(k.jump) })); }
     let pads = [];
     try { pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected); } catch (e) { /* blocked */ }
     pads.forEach((p, i) => {
@@ -134,7 +134,7 @@
 
   /* ---------- flow ---------- */
   let bits = [], shown = 0;
-  const padOn = () => (N.on || save.humans === 1) && matchMedia('(pointer:coarse)').matches;
+  const duo = () => !N.on && save.humans === 2 && coarse, padOn = () => { $('touch').className = duo() ? 'duo' : ''; return (N.on || save.humans <= 2) && coarse; };
   function again() { if (!N.on) begin(s.index); else if (N.host) launch(s.index); }
   function launch(i) { chosen = i; const n = N.start(i); if (n) begin(i, n); }
   function begin(i, count) {
@@ -260,6 +260,7 @@
     $('title').textContent = (s.index + 1) + '. ' + s.def.name[li()]; $('hint').textContent = s.def.hint[li()];
     $('count').replaceChildren(...[1, 2, 3, 4].map(n => {
       const b = document.createElement('button'); b.textContent = n === 1 ? t.solo : t.many(n); b.setAttribute('aria-pressed', save.humans === n);
+      if (n > 2 && coarse) b.hidden = true;
       b.onclick = () => { save.humans = n; store(); label(); $('count').children[n - 1].focus(); }; return b;
     }));
     $('levels').replaceChildren(...LEVELS.map((d, i) => {
@@ -416,4 +417,6 @@
   label(); draw(); requestAnimationFrame(loop);
   const invite = new URLSearchParams(location.search).get('otaq');
   if (invite) { showOnline(); $('oCode').value = invite.slice(0, 5).toUpperCase(); N.join(invite, who()); }
+  /* Platformadan çıxış: qalanlar dərhal xəbər tutur */
+  window.TNTLeave = () => { N.leave(); };
 })();

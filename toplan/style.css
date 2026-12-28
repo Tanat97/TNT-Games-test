@@ -74,4 +74,7 @@ kbd{display:inline-block;min-width:26px;text-align:center;font:800 14px/1 var(--
   #hV b{padding:0 9px;gap:7px}#hV b span{display:none}#hV{height:46px}#hL{font-size:14px;gap:9px;padding:0 10px}#hint{top:66px;font-size:15px}
 }
 @media (max-height:480px){.panel{padding:14px 18px}#hint{top:60px;font-size:14px}#hud button,#hL,#hV{height:40px;min-height:40px}#pads button{width:64px;height:64px}#pads.duo button{width:clamp(44px,8vw,58px);height:clamp(44px,8vw,58px)}#pads{padding-bottom:max(10px,env(safe-area-inset-bottom))}#menu .go,#room .go{padding-top:8px;padding-bottom:8px}.go button{min-height:42px}}
+/* Bir telefonda iki nəfər: hər oyunçunun 4 düyməsi iki sırada, barmaq üçün böyük */
+@media (max-width:560px) and (orientation:portrait){#pads.duo div{display:grid;grid-template-columns:repeat(2,auto);justify-content:center;gap:8px}#pads.duo button{width:clamp(60px,19vw,84px);height:clamp(60px,19vw,84px);font-size:14px}}
+@media (max-height:480px) and (orientation:landscape){#pads.duo button{width:clamp(48px,9.500vw,66px);height:clamp(48px,9.500vw,66px);font-size:12.500px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

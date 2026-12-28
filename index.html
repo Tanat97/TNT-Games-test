@@ -236,7 +236,10 @@ html.dark .fav{border-color:#40345e}html.dark .fav.on{background:#43264a}
 .pw{position:relative}.box .pw input{padding-right:84px}
 .pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--pri);font-weight:800;font-size:13px;padding:8px}
 body:has(.modal.on){overflow:hidden}
-.modal{z-index:70}.toasts{z-index:80}
+.modal{z-index:70}.toasts{z-index:80;pointer-events:none}.toast .tacts{pointer-events:auto}
+/* Oyun gedəndə bildiriş nazikdir və üst zolağın altında durur: "←", 👥 və "Qaydalar" həmişə açıq qalır */
+body.playing .toasts{top:calc(var(--pbh,54px) + 4px);bottom:auto;left:12px;right:12px;align-items:center}
+body.playing .toast:not(:has(.tacts)){padding:5px 12px;font-size:12px;line-height:1.25;border-radius:10px;max-width:min(420px,100%);min-width:0;opacity:.96}body.playing .toast:not(:has(.tacts)) b{font-size:13px}
 .tile .tname{right:16px;line-height:1.15;z-index:1}.tile::after{content:"";position:absolute;inset:45% 8px 8px;border-radius:0 0 10px 10px;background:linear-gradient(transparent,rgba(15,8,30,.78));pointer-events:none}
 td .pl>div{min-width:0}.pl>div{overflow-wrap:anywhere}
 .box .x{width:40px;height:40px;right:8px;top:8px;border-radius:10px}
@@ -290,9 +293,6 @@ td .pl>div{min-width:0}.pl>div{overflow-wrap:anywhere}
   body.playing header,body.playing .tabbar{display:none}
   .player{inset:0;padding-top:env(safe-area-inset-top)}
   .pbar{padding:6px 10px;gap:8px;border-top:0}
-  body.playing .toasts{top:calc(5px + env(safe-area-inset-top));bottom:auto;align-items:center}
-  /* Oyun gedəndə nəticə bildirişi lövhəni və xalları örtməsin: yalnız üst zolaqda, nazik */
-  body.playing .toast:not(:has(.tacts)){padding:5px 12px;font-size:12px;line-height:1.25;border-radius:10px;max-width:100%;pointer-events:none}body.playing .toast:not(:has(.tacts)) b{font-size:13px}
   .hero{padding:22px;margin-bottom:22px}.hero h1{font-size:27px}
   .sec h2{font-size:20px}.mt{margin-top:28px}
 }
@@ -432,11 +432,11 @@ td .pl>div{min-width:0}.pl>div{overflow-wrap:anywhere}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js?v=33"></script>
-<script src="tnt.js?v=42"></script>
+<script src="tnt.js?v=43"></script>
 <script src="qaydalar.js?v=1"></script>
-<script src="voice.js?v=34"></script>
+<script src="voice.js?v=35"></script>
 <script src="relay.js?v=35"></script>
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 <script src="admin.js?v=33"></script>
 </body>
 </html>

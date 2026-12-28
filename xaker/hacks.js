@@ -7,7 +7,7 @@ const HACK_INFO = {
   pipe: ['Şəbəkə marşrutu', 'Xanalara toxunub kabelləri çevirin. Siqnal soldakı mənbədən bütün hədəflərə çatmalıdır.'],
   shell: ['Terminal', 'Faylları oxuyun, parolu tapın və unlock əmri ilə açın.'],
   caesar: ['Şifrəli mesaj', 'Hər sözün hərfləri sürüşdürülüb. Söz oxunana qədər çevirin, sonra təsdiqləyin.'],
-  lock: ['Firewall kilidi', 'Göstərici rəngli zolağa girəndə Boşluq düyməsini basın və ya dairəyə toxunun.'],
+  lock: ['Firewall kilidi', 'Göstərici rəngli zolağa girəndə dairəyə toxunun.'],
   memory: ['Siqnal yaddaşı', 'Yanan düymələrin ardıcıllığını yadda saxlayın və təkrarlayın.']
 };
 

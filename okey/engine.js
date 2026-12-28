@@ -196,7 +196,7 @@
 
   /* ---------- oyun vəziyyəti ---------- */
   function newGame(list) {
-    return { players: list.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, hand: [], score: START })), round: 0, match: 1, dealer: Math.random() * list.length | 0, phase: 'lobby', seq: 0 };
+    return { players: list.map(p => ({ id: p.id, name: p.name, bot: !!p.bot, hand: [], score: START })), gid: Math.random().toString(36).slice(2, 10), round: 0, match: 1, dealer: Math.random() * list.length | 0, phase: 'lobby', seq: 0 };
   }
   function newRound(G) {
     if (G.matchOver) { G.players.forEach(p => { p.score = START; }); G.match++; G.matchOver = false; G.round = 0; }

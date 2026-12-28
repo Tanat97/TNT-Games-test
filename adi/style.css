@@ -38,4 +38,8 @@ fieldset{border:0;padding:0;display:flex;gap:6px}legend{font-weight:700;font-siz
 @media(max-height:480px){#tasks{width:min(250px,34vw)}.tk{padding:5px 10px;font-size:14px}.tk small{font-size:13px}#clock b{font-size:22px}#feed p{font-size:13px;padding:4px 9px}#prog{bottom:calc(20px + var(--sb))}#acts button{min-height:48px}#ev{top:calc(70px + var(--st));padding:6px 14px}#ev b{font-size:16px}#big{top:22%}.card{width:min(560px,100%)}}
 @media(max-width:560px) and (orientation:portrait){#tasks{width:auto;right:calc(12px + var(--sr));top:calc(87px + var(--st));grid-template-columns:repeat(2,minmax(0,1fr))}.tk{font-size:14px;padding:7px 9px;align-content:start}.tk small{display:none}#clock{left:calc(12px + var(--sl));transform:none}#me{gap:8px;padding:0 10px}#ev{top:calc(180px + var(--st))}#feed{top:calc(150px + var(--st));max-width:70vw}#prog{bottom:calc(150px + var(--sb))}#spec{flex-wrap:wrap;justify-content:center;width:92vw}.card{margin:auto}h1{font-size:38px}#pB th,#pB td{padding-inline:4px}}
 @media(max-width:560px) and (orientation:portrait){#me{display:grid;gap:3px;align-content:center;justify-items:center;padding:0 9px}#me b{font-size:16px;line-height:1.1}#mA{gap:3px}#mA i{width:9px;height:9px}}
+/* "Qatar gəlir!" lövhəsi tapşırıqların üstünə düşməsin: aşağıda, düymələrin üstündə durur */
+#ev{top:auto!important;bottom:calc(158px + var(--sb))}#big{top:38%}
+@media(max-height:480px){#ev{bottom:calc(56px + var(--sb));max-width:42vw}#big{top:30%}}
+@media(max-width:560px) and (orientation:portrait){#ev{bottom:calc(138px + var(--sb))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

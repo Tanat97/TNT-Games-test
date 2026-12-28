@@ -180,7 +180,7 @@
   }
   function tick(dt) {
     const I = inputs(); if (net && !net.host && live) return guestTick(I[0]);
-    if (paused && !net) return cur;
+    if (paused && !net || net && net.gone && live) return cur;
     acc = Math.min(acc + dt, .1); while (acc >= 1 / 60) { acc -= 1 / 60; sim.P.forEach((p, i) => { if (!cfg.bots || cfg.bots[i] == null) p.in = I[i]; }); sim.step(); prev = cur; cur = sim.view(); events(cur); if (net && net.host && live) snap(); }
     if (!live && cur.ph === 'over' && cur.pt > 2) demo();
     return mix(prev, cur, acc * 60);
@@ -197,27 +197,48 @@
   function loadPeer() { if (window.Peer) return Promise.resolve(true); return peerP = peerP || new Promise(res => { const s = document.createElement('script'); s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = () => res(!!window.Peer); s.onerror = () => { peerP = null; res(false); }; document.head.appendChild(s); }); }
   const newCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from(crypto.getRandomValues(new Uint8Array(5)), x => A[x % 32]).join(''); };
   const tx = m => { const c = net && net.conn; if (c && c.open) try { m.q = ++net.q; c.send(m); } catch (e) { /* kanal bağlanır */ } };
-  function close() { const n = net; if (!n) return; tx({ t: 'bye' }); net = null; clearInterval(n.iv); if (n.peer) setTimeout(() => { try { n.peer.destroy(); } catch (e) { /* bağlanıb */ } }, 300); }
+  function close() { const n = net; if (!n) return; if (n.host) drop0(); clearTimeout(n.rt); tx({ t: 'bye' }); net = null; clearInterval(n.iv); if (n.peer) setTimeout(() => { try { n.peer.destroy(); } catch (e) { /* bağlanıb */ } }, 300); }
   const versus = () => live && !over && net && cfg.mode !== 'adv';
   function quit(msg) { if (versus() && !net.rep && !msg && cur.ph !== 'over') { net.rep = 1; if (window.TNT) TNT.report('toplan', { result: 'loss', mode: 'online', level: 1 }); } close(); sv.who = 'on'; menu(msg); }
+  /* Əlaqə kəsiləndə yoldaş 30 saniyə gözlənilir: səhifəni yeniləyib həmin matça qayıda bilir */
+  let KEYID = Math.random().toString(36).slice(2, 14); try { KEYID = sessionStorage.getItem('toplan-key') || KEYID; sessionStorage.setItem('toplan-key', KEYID); } catch (e) { /* bağlıdır */ }
+  const WAIT = 30000; let waitN = -1;
+  function partnerLost(txt) {
+    if (!net) return; if (!live || over || !net.host && !net.in) return partnerLeft(txt);
+    const o = net.conn; net.conn = null; net.in = net.host ? null : net.in; if (o) try { o.close(); } catch (e) { /* bağlanıb */ }
+    if (!net.gone) { net.gone = Date.now(); net.why = txt; waitN = -1; } if (!net.host) relink();
+  }
+  function relink() { const n = net; if (!n || n.host || !n.gone) return; clearTimeout(n.rt); n.rt = setTimeout(() => { if (net !== n || n.conn || !n.gone) return; if (n.peer.disconnected) try { n.peer.reconnect(); } catch (e) { /* növbəti cəhd */ } else n.dial(); relink(); }, 2500); }
+  function waiting() {
+    if (!net || !net.gone) return; const s = Math.ceil((WAIT - (Date.now() - net.gone)) / 1000);
+    if (s <= 0) { const t = net.why; net.gone = 0; if (net.peer.disconnected || !navigator.onLine) { net.rep = 1; close(); sv.who = 'on'; menu('Əlaqə bərpa olunmadı. Bu oyunun nəticəsi yazılmadı.'); } else partnerLeft(t); return; }
+    if (s !== waitN) { waitN = s; big('Yoldaş gözlənilir: ' + s, 1100); }
+  }
+  window.TNTLeave = () => { if (versus() && !net.rep && cur.ph !== 'over') { net.rep = 1; if (window.TNT) TNT.report('toplan', { result: 'loss', mode: 'online', level: 1 }); } if (net) { drop0(); close(); } };
+  /* Otağı quran səhifəni yeniləsə, həmin kodla və hesabla davam edir */
+  const HOLD = 'toplan-hold', drop0 = () => { try { sessionStorage.removeItem(HOLD); } catch (e) { /* bağlıdır */ } };
+  const hold = () => { if (net && net.host && net.ready) try { sessionStorage.setItem(HOLD, JSON.stringify({ code: net.code, at: Date.now(), names: net.names, guest: net.guest, cfg: live && !over ? cfg : null, sc: sim.sc, clock: sim.clock })); } catch (e) { /* bağlıdır */ } };
+  const held = c => { try { const h = JSON.parse(sessionStorage.getItem(HOLD)); return h && h.code === c.toUpperCase() && Date.now() - h.at < 300000 ? h : null; } catch (e) { return null; } };
+  addEventListener('pagehide', hold);
   function partnerLeft(txt) {
+    if (!net) return; net.gone = 0;
     if (versus() && !net.rep) { net.rep = 1; if (window.TNT) TNT.report('toplan', { result: 'win', mode: 'online', level: 1 }); txt += ' Texniki qələbə sizə yazıldı.'; }
     if (net.host) { net.conn = null; net.guest = null; net.in = null; toRoom(); toast(txt); } else quit(txt);
   }
-  function wireBeat() { net.iv = setInterval(() => { if (!net) return; if (net.host) state(); else tx({ t: 'ping' }); if (net.conn && net.at && Date.now() - net.at > 12000) partnerLeft('Yoldaşınızla əlaqə kəsildi.'); }, 1000); }
+  function wireBeat() { net.iv = setInterval(() => { if (!net) return; if (net.host) state(); else tx({ t: 'ping' }); if (net.conn && net.at && Date.now() - net.at > 9000) partnerLost('Yoldaşınız oyuna qayıtmadı.'); waiting(); hold(); }, 1000); }
   /* sahib */
-  async function host() {
-    audio(); $('onl').textContent = 'Bağlantı qurulur…'; $('bNew').disabled = $('bJoin').disabled = true; const ok = await loadPeer(); $('bNew').disabled = $('bJoin').disabled = false; if (!ok) { $('onl').textContent = 'Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'; return; }
-    if (net) return; const code = newCode(), peer = new Peer(PFX + code.toLowerCase()), me = net = { host: true, me: 0, peer, code, q: 0, conn: null, guest: null, mid: 0, names: [name(), ''], ready: false };
-    peer.on('open', () => { if (net !== me || me.ready) return; me.ready = true; $('onl').textContent = ''; wireBeat(); toRoom(); if (window.TNT) TNT.room('?otaq=' + code); });
-    peer.on('error', e => { if (net !== me || me.ready) return; const t = e && e.type; net = null; try { peer.destroy(); } catch (x) { /* bağlanıb */ } if (t === 'unavailable-id') host(); else $('onl').textContent = 'Bağlantı qurulmadı. Yenidən cəhd edin.'; });
+  async function host(old, n) {
+    audio(); $('onl').textContent = old ? 'Oyun bərpa olunur…' : 'Bağlantı qurulur…'; $('bNew').disabled = $('bJoin').disabled = true; const ok = await loadPeer(); $('bNew').disabled = $('bJoin').disabled = false; if (!ok) { $('onl').textContent = 'Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'; return; }
+    if (net) return; const code = old ? old.code : newCode(), peer = new Peer(PFX + code.toLowerCase()), me = net = { host: true, me: 0, peer, code, q: 0, conn: null, guest: null, mid: 0, names: [name(), ''], ready: false };
+    peer.on('open', () => { if (net !== me || me.ready) return; me.ready = true; $('onl').textContent = ''; wireBeat(); if (old && old.cfg) { me.guest = old.guest; me.names = old.names; me.mid = seed(); me.rep = 0; me.tick = 0; begin(Object.assign({}, old.cfg, { seed: seed() })); if (cfg.mode !== 'adv') { sim.sc = old.sc; sim.clock = old.clock; cur = prev = sim.view(); } me.gone = Date.now(); me.why = 'Yoldaşınız oyuna qayıtmadı.'; } else toRoom(); if (window.TNT) TNT.room('?otaq=' + code, true); });
+    peer.on('error', e => { if (net !== me || me.ready) return; const t = e && e.type; net = null; try { peer.destroy(); } catch (x) { /* bağlanıb */ } if (t === 'unavailable-id' && old && (n | 0) < 12) setTimeout(() => { if (!net) host(old, (n | 0) + 1); }, 2500); else if (t === 'unavailable-id' && !old) host(); else $('onl').textContent = 'Bağlantı qurulmadı. Yenidən cəhd edin.'; });
     peer.on('disconnected', () => setTimeout(() => { try { if (net === me && !peer.destroyed) peer.reconnect(); } catch (e) { /* növbəti cəhd */ } }, 2000));
     peer.on('connection', c => c.on('data', m => {
       if (net !== me || !m || typeof m !== 'object') return;
-      if (m.t === 'hello') { if (me.conn && me.conn !== c && me.conn.open && Date.now() - me.at < 5000) { try { c.send({ t: 'full' }); } catch (e) { /* bağlanır */ } return; } if (me.conn !== c) { const o = me.conn; me.conn = c; if (o) try { o.close(); } catch (e) { /* köhnə kanal */ } me.gq = 0; } me.at = Date.now(); me.guest = String(m.n || '').trim().slice(0, 14) || 'Qonaq'; if (me.guest === me.names[0]) me.guest = me.guest.slice(0, 12) + ' 2'; me.names = [me.names[0], me.guest]; if (live) names = me.names; state(); lobby(); return; }
+      if (m.t === 'hello') { const k = String(m.k || '').slice(0, 20); if (me.conn && me.conn !== c && me.conn.open && Date.now() - me.at < 5000 && (!k || k !== me.gk)) { try { c.send({ t: 'full' }); } catch (e) { /* bağlanır */ } return; } if (me.conn !== c) { const o = me.conn; me.conn = c; if (o) try { o.close(); } catch (e) { /* köhnə kanal */ } me.gq = 0; } if (me.gone) { me.gone = 0; big('Davam edirik', 800); } me.gk = k; me.at = Date.now(); me.guest = String(m.n || '').trim().slice(0, 14) || 'Qonaq'; if (me.guest === me.names[0]) me.guest = me.guest.slice(0, 12) + ' 2'; me.names = [me.names[0], me.guest]; if (live) names = me.names; state(); lobby(); return; }
       if (c !== me.conn) return; me.at = Date.now();
       if (m.t === 'in' && m.q > (me.gq || 0)) { me.gq = m.q; me.in = { d: clamp(+m.d || 0, -1, 1), j: m.j ? 1 : 0, g: m.g ? 1 : 0 }; } else if (m.t === 'bye') partnerLeft('Yoldaşınız otaqdan çıxdı.');
-    }).on('close', () => { if (net === me && c === me.conn) partnerLeft('Yoldaşınızla əlaqə kəsildi.'); }));
+    }).on('close', () => { if (net === me && c === me.conn) partnerLost('Yoldaşınız oyuna qayıtmadı.'); }));
   }
   function state() { if (!net || !net.conn) return; if (live) tx({ t: 'go', mid: net.mid, c: cfg, n: net.names }); else tx({ t: 'lob', n: net.names, m: sv.mode, lv: lvSel }); }
   function toRoom() { if (cfg && live && cfg.mode === 'adv') lvSel = Math.min(cfg.lv, sv.open - 1); demo(); $('menu').hidden = $('card').hidden = true; $('room').hidden = false; $('pickB').appendChild($('pick')); show(); lobby(); state(); }
@@ -231,23 +252,24 @@
   /* qonaq */
   async function join(code) {
     code = String(code || '').trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { $('onl').textContent = 'Kod 5 simvoldan ibarət olmalıdır.'; return; } if (net) return;
-    audio(); $('onl').textContent = 'Otağa qoşulur…'; $('bNew').disabled = $('bJoin').disabled = true; const ok = await loadPeer(); $('bNew').disabled = $('bJoin').disabled = false; if (!ok) { $('onl').textContent = 'Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'; return; }
+    audio(); $('onl').textContent = 'Otaq axtarılır…'; $('bNew').disabled = $('bJoin').disabled = true; const ok = await loadPeer(); $('bNew').disabled = $('bJoin').disabled = false; if (!ok) { $('onl').textContent = 'Onlayn kitabxana yüklənmədi. İnterneti yoxlayın.'; return; }
     if (net) return; const peer = new Peer(), me = net = { host: false, me: 1, peer, code, q: 0, conn: null, mid: 0, names: ['', name()], ls: 0 }, fail = t => { if (net === me) { net = null; clearInterval(me.iv); try { peer.destroy(); } catch (e) { /* bağlanıb */ } sv.who = 'on'; menu(t); } };
     const to = setTimeout(() => { if (net === me && !me.conn) fail('Otağa qoşulmaq alınmadı. Yenidən cəhd edin.'); }, 15000);
     peer.on('error', e => { if (net === me && !me.conn) { clearTimeout(to); fail(e && e.type === 'peer-unavailable' ? 'Bu kodla otaq tapılmadı. Otaq sahibinin səhifəsi açıq olmalıdır.' : 'Bağlantı qurulmadı. Yenidən cəhd edin.'); } });
-    peer.on('open', () => {
-      if (net !== me || me.opened) return; me.opened = true; const c = peer.connect(PFX + code.toLowerCase(), { reliable: false, serialization: 'json' });
-      c.on('open', () => { if (net !== me) return; clearTimeout(to); me.conn = c; me.at = Date.now(); const hi = () => { if (net === me && !me.in) { tx({ t: 'hello', n: name() }); setTimeout(hi, 700); } }; hi(); wireBeat(); });
+    peer.on('open', () => { if (net !== me || me.opened) return; me.opened = true; me.dial(); });
+    me.dial = () => {
+      if (net !== me || me.conn) return; me.ls = me.cq = 0; const c = peer.connect(PFX + code.toLowerCase(), { reliable: false, serialization: 'json' });
+      c.on('open', () => { if (net !== me || me.conn) return; clearTimeout(to); me.conn = c; me.at = Date.now(); const hi = () => { if (net === me && me.conn === c && !me.hi) { tx({ t: 'hello', n: name(), k: KEYID }); setTimeout(hi, 700); } }; me.hi = false; hi(); if (!me.iv) wireBeat(); });
       c.on('data', m => {
-        if (net !== me || !m || typeof m !== 'object') return; me.at = Date.now();
+        if (net !== me || me.conn !== c || !m || typeof m !== 'object') return; me.at = Date.now(); if (me.gone && (m.t === 'go' || m.t === 'lob')) { me.gone = 0; snaps = []; off = null; big('Davam edirik', 800); }
         if (m.t === 'full') return fail('Otaq doludur.'); if (m.t === 'bye') return partnerLeft('Otaq sahibi otağı bağladı.');
         const q = +m.q || 0; if (m.t === 's') { if (!live || m.mid !== me.mid || q <= me.ls || !good(m.v)) return; me.ls = q; onSnap(m.v); return; }
-        if (m.t !== 'go' && m.t !== 'lob' || q <= (me.cq || 0)) return; me.cq = q; me.in = true; if (Array.isArray(m.n)) me.names = [0, 1].map(i => String(m.n[i] || 'Oyunçu').slice(0, 14));
+        if (m.t !== 'go' && m.t !== 'lob' || q <= (me.cq || 0)) return; me.cq = q; me.in = me.hi = true; if (Array.isArray(m.n)) me.names = [0, 1].map(i => String(m.n[i] || 'Oyunçu').slice(0, 14));
         if (m.t === 'go') { if (m.mid === me.mid && live) { names = me.names; return; } const g = m.c || {}; if (!MODE[g.mode]) return; me.mid = m.mid; me.rep = 0; begin({ mode: g.mode, lv: clamp(g.lv | 0, 0, N - 1), np: 2, seed: 1 }); }
         else { me.sel = MODE[m.m] ? { adv: 'Macəra', hoop: 'Basketbol', isle: 'Ada davası', feast: 'Kolbasa yarışı' }[m.m] + (m.m === 'adv' ? `, ${LEVELS[clamp(m.lv | 0, 0, N - 1)].name}` : '') : ''; if (live || $('room').hidden) { demo(); $('menu').hidden = $('card').hidden = true; $('room').hidden = false; } lobby(); }
       });
-      c.on('close', () => { if (net === me) partnerLeft('Otaq sahibi ilə əlaqə kəsildi.'); });
-    });
+      c.on('close', () => { if (net === me && me.conn === c) partnerLost('Otaq sahibi oyuna qayıtmadı.'); });
+    };
   }
   const good = v => v && ['P', 'D', 'S', 'fx', 'sc'].every(k => Array.isArray(v[k])) && v.P.length === 2 && v.D.length === meta.length && v.fx.length < 20 && v.S.length < 6 && isFinite(v.t) && isFinite(v.c) && v.P.every(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2]) && isFinite(p[3])) && v.fx.every(f => f && (f.a === 0 || f.a > 0) && f.a < 9);
   function onSnap(v) { if (snaps.length && v.t <= snaps[snaps.length - 1].t) return; const o = performance.now() / 1000 - v.t; off = off == null || Math.abs(o - off) > 1 ? o : o < off ? o : off + (o - off) * .02; snaps.push(v); if (snaps.length > 40) snaps.shift(); }
@@ -260,11 +282,10 @@
   $('bNew').onclick = () => { $('nm').onchange(); host(); }; $('bJoin').onclick = () => { $('nm').onchange(); join($('code').value); }; $('code').onkeydown = e => { if (e.key === 'Enter') join($('code').value); };
   $('bStart').onclick = startOnline; $('bLeave').onclick = () => quit();
   $('copyL').onclick = () => { const l = $('link'); (navigator.clipboard ? navigator.clipboard.writeText(l.value) : Promise.reject()).then(() => toast('Link kopyalandı'), () => { l.select(); toast('Kopyalamaq üçün Ctrl+C basın'); }); };
-  addEventListener('pagehide', () => { tx({ t: 'bye' }); });
   /* Hesabdakı irəliləyiş başqa cihazdan gələndə menyunu yenilə */
   addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; try { sv = JSON.parse(e.newValue); load(); if (!live) show(); } catch (x) { /* pozulmuş yazı */ } });
 
   demo(); show(); requestAnimationFrame(loop);
-  const q = new URLSearchParams(location.search).get('otaq'); if (q) { sv.who = 'on'; $('code').value = q; show(); join(q); }
+  const q = new URLSearchParams(location.search).get('otaq'); if (q) { sv.who = 'on'; $('code').value = q; show(); const h = held(q); if (h) host(h); else join(q); }
   if (/[?&]test\b/.test(location.search) && /^(localhost|127\.)/.test(location.hostname)) window.DBG = { get s() { return { live, over, paused, cfg, cur, net, lvSel }; }, get sim() { return sim; }, run(n) { for (let i = 0; i < n; i++) frame(last + 1000 / 60); }, unlock() { sv.open = N; store(); show(); } };
 })();

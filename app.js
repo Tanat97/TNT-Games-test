@@ -94,19 +94,23 @@ const COLORS = ['#7c4dff', '#e040fb', '#00bfa5', '#ff6d00', '#2979ff', '#f50057'
 const colorOf = s => COLORS[[...(s || 'x')].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 function avatar(u, cls = '') {
   if (!u) return `<span class="av ${cls}"></span>`;
-  const on = u.lastSeen && Date.now() - (u.lastSeen.toMillis ? u.lastSeen.toMillis() : u.lastSeen) < 150000;
+  const on = u.lastSeen && Date.now() - (u.lastSeen.toMillis ? u.lastSeen.toMillis() : u.lastSeen) < 150000 || u.uid && here(u.uid);
   return u.avatar ? `<span class="av ${cls}${on ? ' on' : ''}"><img src="${esc(u.avatar)}" alt=""></span>`
     : `<span class="av ${cls}${on ? ' on' : ''}" style="background:${colorOf(u.nick)}">${esc((u.first || u.nick || '?')[0].toUpperCase())}</span>`;
 }
-const isOnline = u => u && u.lastSeen && Date.now() - u.lastSeen.toMillis() < 150000;
+const here = uid => { try { return $('#player iframe').contentWindow.TNTPlayers().some(p => p.uid === uid); } catch (e) { return false; } };   // indi mənimlə eyni otaqdadır
+const isOnline = u => !!u && (here(u.uid) || !!u.lastSeen && Date.now() - u.lastSeen.toMillis() < 150000);
+const seenAt = {};
 function toast(t, sub, actions) {
   const el = document.createElement('div'); el.className = 'toast';
   el.innerHTML = `<b>${esc(t)}</b>${sub ? `<span class="muted">${esc(sub)}</span>` : ''}${actions ? `<div class="tacts">${actions}</div>` : ''}`;
-  $('#toasts').appendChild(el); setTimeout(() => el.remove(), actions ? 20000 : 5500); return el;
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), actions ? 20000 : document.body.classList.contains('playing') ? 3000 : 5500); return el;
 }
 async function user(uid) {
-  if (people[uid]) return people[uid];
-  const d = await db.doc('users/' + uid).get(); people[uid] = d.exists ? Object.assign({ uid }, d.data()) : null; return people[uid];
+  if (people[uid] && Date.now() - (seenAt[uid] || 0) < 45000) return people[uid];   // "onlayn" işarəsi köhnəlməsin
+  try { const d = await db.doc('users/' + uid).get(); people[uid] = d.exists ? Object.assign({ uid }, d.data()) : null; seenAt[uid] = Date.now(); }
+  catch (e) { if (!people[uid]) throw e; }
+  return people[uid];
 }
 const errText = e => ({
   'auth/email-already-in-use': 'Bu e-poçt ilə artıq hesab var.',
@@ -489,7 +493,8 @@ const needLogin = what => `<div class="panel empty">${ico.lock}<h2>${what} üç�
 /* ---------- views ---------- */
 /* Axtarış diakritikasız da işləsin: "nerd" → "Nərd" */
 const fold = s => String(s).toLocaleLowerCase('az').replace(/[əışğçöü]/g, c => ({ 'ə': 'e', 'ı': 'i', 'ş': 's', 'ğ': 'g', 'ç': 'c', 'ö': 'o', 'ü': 'u' }[c]));
-const found = () => { const q = fold($('#q').value.trim()); return IDS.filter(id => !q || fold(G[id].name + ' ' + G0[id].name).includes(q)); };
+const ALIAS = { sahmat: 'chess satranc', sashki: 'dama', nerd: 'tavla backgammon', xo: 'krestik nolik tic tac toe iks sifir', dord: 'connect four 4', kart: 'uno son kart', bilyard: 'pool billiard 8 ball', rus: 'piramida billiard', snuker: 'snooker billiard', solitaire: 'pasyans kosynka', loto: 'bingo', zer: 'dice', mafia: 'mafiya', butulka: 'şüşə bottle', tennis: 'ping pong', futbol: 'football soccer', gece: 'muzey night museum', sudoku: 'sudoku', reqem: '15 puzzle', qacis: 'escape', kelle: 'head ball futbol', dino: 'dinozavr', krab: 'crab', guve: 'moth gizlenqac', poker: 'holdem' };
+const found = () => { const q = fold($('#q').value.trim()); return IDS.filter(id => !q || fold(G[id].name + ' ' + G0[id].name + ' ' + id + ' ' + (ALIAS[id] || '')).includes(q)); };
 const NONE = '<div class="empty" style="grid-column:1/-1">Bu adda oyun tapılmadı.</div>';
 const CATS = {
   board: ['Lövhə', ['sahmat', 'sashki', 'nerd', 'xo', 'dord', 'ucbucaq', 'ludo']],
@@ -701,11 +706,36 @@ function openPlayers() {
 let shopTo = null, shopCoins = null;   // mağaza oyunun üstündə pəncərə kimi açılır, oyun arxada açıq qalır
 function openShop(to) {
   closeModal(); closeShop(); shopTo = to;
-  const f = document.createElement('iframe'); f.id = 'shopo'; f.title = 'Mağaza: ' + to.name + ' üçün hədiyyə'; f.name = 'tnt?to=' + encodeURIComponent(to.name) + (shopCoins === null ? '' : '&c=' + shopCoins); f.src = 'dizayn/index.html?v=6';   // ad ünvana yazılmır
+  const f = document.createElement('iframe'); f.id = 'shopo'; f.title = 'Mağaza: ' + to.name + ' üçün hədiyyə'; f.name = 'tnt?to=' + encodeURIComponent(to.name) + (shopCoins === null ? '' : '&c=' + shopCoins); f.src = 'dizayn/index.html?v=7';   // ad ünvana yazılmır
   onTop().appendChild(f); f.addEventListener('load', () => f.contentWindow.focus()); history.pushState({ shop: 1 }, '');
 }
 function closeShop(back) { const f = $('#shopo'); if (!f) return; f.remove(); if (!back && history.state && history.state.shop) history.back(); const g = $('#player iframe'); if (g) g.contentWindow.focus(); }
-addEventListener('popstate', () => closeShop(true));   // telefonun "geri" düyməsi oyundan yox, mağazadan çıxarır
+/* Telefonun "geri" düyməsi əvvəl mağazanı bağlayır; onlayn oyunda isə çıxmazdan əvvəl soruşur.
+   Otaq açılanda tarixçəyə eyni ünvanla bir addım əlavə olunur: "geri" həmin addımı götürür, oyun yerində qalır. */
+const others = () => { try { return $('#player iframe').contentWindow.TNTOnline() | 0; } catch (e) { return 0; } };
+let leaving = false;
+function guard(h) {
+  if (!$('#player') || history.state && history.state.shop) return;
+  if (history.state && history.state.tnt) { history.replaceState({ tnt: 1 }, '', h); $('#player').dataset.h = lastHash = location.hash; return; }
+  history.replaceState({ base: 1 }, '', h); history.pushState({ tnt: 1 }, '', h); $('#player').dataset.h = lastHash = location.hash;
+}
+addEventListener('popstate', e => {
+  if ($('#shopo')) return closeShop(true);
+  if (!$('#player') || !e.state || !e.state.base) return;
+  if ($('#modal').classList.contains('on')) { closeModal(); return history.pushState({ tnt: 1 }, '', $('#player').dataset.h); }
+  if (!others()) { location.replace('#/'); return; }
+  history.pushState({ tnt: 1 }, '', $('#player').dataset.h); askLeave('#/');
+});
+function askLeave(to) {
+  const n = others(); $('#mBox').dataset.x = '';
+  modal(`<h3>Onlayn oyundan çıxırsınız?</h3><p class="muted">Otaqda ${n > 1 ? n + ' oyunçu' : 'başqa oyunçu'} var. ${/^(dino|gece|himalay|krab|patrul|koz|butulka|mafia)$/.test(room && room.game || '') ? 'Çıxsanız, onlar sizsiz davam edəcək və səsli söhbət bağlanacaq.' : 'Oyun davam edirsə, çıxmaq məğlubiyyət sayılır və səsli söhbət bağlanır.'}</p><div class="linkrow"><button class="btn" data-close>Oyunda qal</button><button class="btn ghost" id="pLeave">Çıx</button></div>`);
+  $('#pLeave').onclick = () => leaveGame(to);
+}
+/* Oyun əvvəlcə nəticəni yazır və rəqibə xəbər verir, sonra bağlanır */
+function leaveGame(to) {
+  closeModal(); if (leaving) return; leaving = true; try { $('#player iframe').contentWindow.TNTOut(); } catch (e) {}
+  setTimeout(() => { if (location.hash === to) route(); else location.hash = to; setTimeout(() => { leaving = false; }, 50); }, 500);
+}
 document.addEventListener('fullscreenchange', () => ['modal', 'toasts', 'shopo'].forEach(i => { const e = document.getElementById(i); if (e && !(i === 'shopo' && e.parentNode === onTop())) { if (i === 'shopo') closeShop(); else onTop().appendChild(e); } }));
 function giftSent(m) {
   // Pəncərə bağlanır, animasiya toxunuşları tutmadan oyunun üstündə bitir
@@ -717,7 +747,7 @@ function giftSent(m) {
 }
 function giftFx(m) {
   if ($('#giftfx')) $('#giftfx').remove(); if (!/^\w{1,20}$/.test(m.g)) return;
-  const f = document.createElement('iframe'); f.id = 'giftfx'; f.title = 'Hədiyyə'; f.name = 'tnt?fx=' + m.g + '&q=' + (m.q | 0) + '&from=' + encodeURIComponent(m.from); f.src = 'dizayn/index.html?v=6'; onTop().appendChild(f);
+  const f = document.createElement('iframe'); f.id = 'giftfx'; f.title = 'Hədiyyə'; f.name = 'tnt?fx=' + m.g + '&q=' + (m.q | 0) + '&from=' + encodeURIComponent(m.from); f.src = 'dizayn/index.html?v=7'; onTop().appendChild(f);
   setTimeout(() => f.remove(), 12000); toast('🎁 ' + (m.from || 'Dostunuz') + ' sizə hədiyyə göndərdi');
 }
 function openRules(id) {
@@ -750,10 +780,11 @@ function openPlayer(id, suffix) {
     r.querySelector('button').onclick = () => r.remove(); el.appendChild(r);
   }
   document.body.appendChild(el); document.body.classList.add('playing');
+  { const f = el.querySelector('iframe'), pb = () => { if (f.isConnected) document.documentElement.style.setProperty('--pbh', Math.round(f.getBoundingClientRect().top) + 'px'); }; new ResizeObserver(pb).observe(f); pb(); }   // bildirişlər üst zolağın altında dursun
   const loaded = () => { const l = el.querySelector('.pload'); if (l) l.remove(); };
   turnReady.then(() => { const f = el.querySelector('iframe'); if (!el.isConnected) return; f.addEventListener('load', loaded); setTimeout(loaded, 20000); f.contentWindow.location.replace(new URL(f.dataset.src, location.href.split('#')[0])); });
 }
-function closePlayer() { closeShop(true); if ($('#player')) ['#modal', '#toasts'].forEach(x => { if ($('#player').contains($(x))) document.body.appendChild($(x)); }); TNTVoice.leave(); TNTRelay.stop(); endSession(); if (saveT) pushSaves(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); const p = $('#player'); if (p) { p.remove(); inviteQueue = null; } document.body.classList.remove('playing'); room = null; }
+function closePlayer() { closeShop(true); if ($('#player') && !leaving) try { $('#player iframe').contentWindow.TNTOut(); } catch (e) {} if ($('#player')) ['#modal', '#toasts'].forEach(x => { if ($('#player').contains($(x))) document.body.appendChild($(x)); }); TNTVoice.leave(); TNTRelay.stop(); endSession(); if (saveT) pushSaves(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); const p = $('#player'); if (p) { p.remove(); inviteQueue = null; } document.body.classList.remove('playing'); room = null; }
 function TNT_track(id) {
   if (!prof) return;
   const recent = [id, ...(prof.recent || []).filter(x => x !== id)].slice(0, 6);
@@ -798,7 +829,7 @@ async function openInviteModal(preselect) {
     h += `<p class="muted">Oyunu seçin. Oyun açılacaq — orada <b>onlayn otaq yaradın</b>, dəvət dostunuza avtomatik göndəriləcək.</p>
       <div class="gpick">${IDS.filter(id => !G[id].solo).map(id => `<button class="gp" data-gpick="${id}">${cover(id)}<span>${esc(G[id].name)}</span></button>`).join('')}</div>`;
   } else if (!room) {
-    h += `<p class="muted">Əvvəlcə oyunda <b>onlayn otaq yaradın</b> ("Otaq yarat", "Onlayn oyun yarat" və s.). Dostunuzu indi seçsəniz, otaq yaranan kimi dəvət avtomatik göndəriləcək.</p>`;
+    h += `<p class="muted">Əvvəlcə oyunda <b>onlayn otaq yaradın</b> ("Otaq yarat" düyməsi). Otağı yaradandan sonra dostu yuxarıdakı 👥 düyməsi ilə də çağıra bilərsiniz. Dostunuzu indi seçsəniz, otaq yaranan kimi dəvət avtomatik göndəriləcək.</p>`;
   } else {
     h += `<p class="muted">Otaq hazırdır. Dostunuz dəvəti platformada bildiriş kimi görəcək.</p>
       <div class="linkrow"><input class="inp" readonly value="${esc(platformLink(room.game, room.suffix))}" id="invLink"><button class="btn xs" id="cpLink">Linki kopyala</button></div>`;
@@ -810,11 +841,12 @@ async function openInviteModal(preselect) {
   if (preselect && !inPlayer) $('#mBox').dataset.pre = preselect;
   if ($('#cpLink')) $('#cpLink').onclick = () => { const ok = () => { $('#cpLink').textContent = 'Kopyalandı ✓'; }; navigator.clipboard.writeText($('#invLink').value).then(ok, () => { $('#invLink').select(); document.execCommand('copy'); ok(); }); };
 }
+const sentInv = {};
 async function sendInvite(to) {
-  if (!room) { inviteQueue = to; toast('Otaq yaranan kimi dəvət göndəriləcək', 'Oyunda onlayn otaq yaradın.'); closeModal(); return; }
+  if (!room) { if (!$('#player')) return openInviteModal(to); inviteQueue = to; toast('Otaq yaranan kimi dəvət göndəriləcək', 'Oyunda onlayn otaq yaradın.'); closeModal(); return; }
   try {
     await db.collection('invites').add({ from: me.uid, fromNick: prof.nick, fromName: fullName(prof), to, game: room.game, suffix: room.suffix, t: FV.serverTimestamp() });
-    const u = people[to]; toast('Dəvət göndərildi', (u ? '@' + u.nick : 'Dost') + ' → ' + G[room.game].name);
+    const u = people[to]; toast('Dəvət göndərildi', (u ? '@' + u.nick : 'Dost') + ' → ' + G[room.game].name); sentInv[to] = Date.now();
   } catch (e) { toast('Dəvət göndərilmədi', errText(e)); }
   inviteQueue = null; closeModal();
 }
@@ -1050,6 +1082,13 @@ function listen() {
     const r = location.hash.split('/')[1];
     if (['dostlar', 'u'].includes(r) && !$('#modal').classList.contains('on')) route();
   }, e => console.warn(e)));
+  /* Göndərdiyim dəvətə baxılıb: dost otağa gəlməyibsə, imtina sayılır */
+  let firstO = true;
+  unsubs.push(db.collection('invites').where('from', '==', me.uid).onSnapshot(s => {
+    if (!firstO) s.docChanges().forEach(ch => { if (ch.type !== 'removed') return; const i = ch.doc.data(), at = sentInv[i.to]; if (!at || Date.now() - at > 600000) return; delete sentInv[i.to];
+      setTimeout(async () => { if (!$('#player') || here(i.to)) return; const u = await user(i.to).catch(() => null); toast((u ? '@' + u.nick : 'Dostunuz') + ' dəvətinizi qəbul etmədi', G[i.game] ? G[i.game].name : ''); }, 25000); });
+    firstO = false;
+  }, e => console.warn(e)));
   let firstI = true;
   unsubs.push(db.collection('invites').where('to', '==', me.uid).onSnapshot(s => {
     const now = Date.now();
@@ -1115,8 +1154,14 @@ addEventListener('message', e => {
   if (e.data.type === 'tnt-gift' && inShop) giftSent(e.data);
   if (e.data.type === 'tnt-shop-close' && inShop) closeShop();
   if (e.data.type === 'tnt-fx-end' && $('#giftfx')) $('#giftfx').remove();
-  if (e.data.type === 'tnt-room' && $('#player')) {
+  if (e.data.type === 'tnt-seek' && inGame) toast('Otaq hələ cavab vermir', 'Kodu yoxlayın. Bir neçə saniyə də axtarılır…');
+  if (e.data.type === 'tnt-room' && inGame && !e.data.suffix) {   // otaq bağlandı: köhnə link və kod qalmasın
+    if (room && $('#pInv')) $('#pInv').classList.remove('ready');
+    if (room && !leaving && !(history.state && history.state.shop)) { history.replaceState(history.state, '', '#/oyna/' + e.data.game); $('#player').dataset.h = lastHash = location.hash; }
+    room = null;
+  } else if (e.data.type === 'tnt-room' && inGame) {
     room = { game: e.data.game, suffix: e.data.suffix };
+    guard('#/oyna/' + room.game + (e.data.keep ? '/' + encodeURIComponent(room.suffix) : ''));
     if (sess) { accum(); flushSession(false); sess.mode = 'online'; }
     if ($('#pInv')) $('#pInv').classList.add('ready');
     if (inviteQueue) sendInvite(inviteQueue);
@@ -1130,7 +1175,7 @@ function route() {
   document.querySelectorAll('a[data-r]').forEach(a => { const on = a.dataset.r === (r || 'home'); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (r === 'oyna' && G[parts[1]]) {
     if (me && !prof) { afterLogin = location.hash; closePlayer(); renderView('home'); askProfile(); return; }
-    if (!me) { afterLogin = location.hash; closePlayer(); renderView('home'); openAuth('reg'); toast('Oynamaq üçün daxil olun', 'Qeydiyyat pulsuzdur.'); return; }
+    if (!me) { afterLogin = location.hash; closePlayer(); renderView('home'); openAuth('reg'); $('#aSub').textContent = 'Oynamaq üçün qeydiyyatdan keçin və ya daxil olun. Qeydiyyat pulsuzdur, sonra oyun özü açılacaq.'; return; }
     if (G[parts[1]].hidden && !isAdmin) { toast('Bu oyun müvəqqəti olaraq əlçatan deyil'); location.hash = '#/'; return; }
     if ($('#player') && $('#player').dataset.h === location.hash) return;
     closePlayer(); openPlayer(parts[1], parts[2] ? decodeURIComponent(parts[2]) : ''); $('#player').dataset.h = location.hash; return;
@@ -1195,9 +1240,11 @@ document.addEventListener('click', async e => {
     try { await db.doc('friends/' + pairId(me.uid, ds.addf)).set({ users: [me.uid, ds.addf], from: me.uid, to: ds.addf, status: 'pending', t: FV.serverTimestamp() }); toast('Dostluq sorğusu göndərildi'); }
     catch (err) { toast('Göndərilmədi', errText(err)); t.disabled = false; } return;
   }
+  if (ds.unf && t.closest('#view,#modal') && friends.some(f => f.id === ds.unf && f.status === 'accepted') && !t.dataset.sure) { t.dataset.sure = 1; t.dataset.txt = t.textContent; t.textContent = 'Silinsin?'; setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = t.dataset.txt; } }, 4000); return; }
+  if ((ds.acc || ds.unf) && t.closest('.toast')) t.closest('.toast').remove();
   if (ds.acc) { try { await db.doc('friends/' + ds.acc).update({ status: 'accepted', t: FV.serverTimestamp() }); toast('Dostluq qəbul edildi'); if ($('#modal').classList.contains('on')) openBell(); } catch (err) { toast('Alınmadı', errText(err)); } return; }
   if (ds.unf) { try { await db.doc('friends/' + ds.unf).delete(); if ($('#modal').classList.contains('on')) openBell(); } catch (err) { toast('Alınmadı', errText(err)); } return; }
-  if (ds.invite) { inviteQueue = ds.invite; return openInviteModal(ds.invite); }
+  if (ds.invite) { if ($('#player')) { closeModal(); return sendInvite(ds.invite); } inviteQueue = ds.invite; return openInviteModal(ds.invite); }
   if (ds.gpick) { const pre = inviteQueue; closeModal(); location.hash = '#/oyna/' + ds.gpick; inviteQueue = pre;
     const u = people[pre]; toast('Onlayn otaq yaradın', `Otaq yaranan kimi ${u ? '@' + u.nick : 'dost'} dəvəti avtomatik alacaq.`); return; }
   if (ds.sendinv) return sendInvite(ds.sendinv);
@@ -1210,10 +1257,10 @@ document.addEventListener('click', async e => {
   }
   if (ds.decl) { db.doc('invites/' + ds.decl).delete().catch(() => {}); t.closest('.toast') && t.closest('.toast').remove(); if ($('#modal').classList.contains('on')) setTimeout(openBell, 300); return; }
   if (t.id === 'pBack') {
-    const v = TNTVoice.core, n = room && v && !v.dead ? v.ps.size : 0; if (!n) return;   // otaqda başqa oyunçu yoxdursa, dərhal çıx
-    e.preventDefault(); return modal(`<h3>Onlayn oyundan çıxırsınız?</h3><p class="muted">Otaqda ${n === 1 ? 'dostunuz' : n + ' oyunçu'} var. Çıxsanız, oyun yarımçıq qalacaq və səsli söhbət bağlanacaq.</p><div class="linkrow"><button class="btn" data-close>Oyunda qal</button><button class="btn ghost" id="pLeave">Çıx</button></div>`);
+    if (!others()) return;   // otaqda başqa oyunçu yoxdursa, dərhal çıx
+    e.preventDefault(); return askLeave('#/');
   }
-  if (t.id === 'pLeave') { closeModal(); location.hash = '#/'; return; }
+  if (t.id === 'pLeave') return;
   if (t.id === 'pInv') return openInviteModal();
   if (t.id === 'bell') return openBell();
   if (t.id === 'dark') { const d = document.documentElement.classList.toggle('dark'); localStorage.setItem('tnt.dark', d ? '1' : ''); darkUi(); return; }
@@ -1223,7 +1270,11 @@ document.addEventListener('click', async e => {
 $('#q').addEventListener('input', () => { const r = location.hash.replace(/^#\/?/, '').split('/')[0]; if (r !== 'oyunlar' && r !== '') location.hash = '#/'; else route(); });
 addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tile,td[tabindex]')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') { $('#auth').classList.remove('on'); closeModal(); } });
 let lastHash = location.hash;
-addEventListener('hashchange', () => { const g = h => /^#\/oyunlar/.test(h); if (!(g(lastHash) && g(location.hash))) scrollTo(0, 0); lastHash = location.hash; route(); });
+/* Ana səhifə və ya menyu seçiləndə köhnə axtarış sözü qalmasın */
+document.addEventListener('click', e => { const a = e.target.closest('.brand,.logo,a[data-r]'); if (a && $('#q').value) { $('#q').value = ''; if (a.getAttribute('href') === location.hash || a.getAttribute('href') === '#/' && location.hash.length < 3) route(); } });
+addEventListener('hashchange', () => { if (location.hash === lastHash && $('#player')) return;
+  if ($('#player') && !leaving && others() && location.hash !== $('#player').dataset.h) { const to = location.hash; history.replaceState({ tnt: 1 }, '', $('#player').dataset.h); return askLeave(to); }
+  const g = h => /^#\/oyunlar/.test(h); if (!(g(lastHash) && g(location.hash))) scrollTo(0, 0); lastHash = location.hash; route(); });
 const darkUi = () => { const d = document.documentElement.classList.contains('dark'); $('#dark').setAttribute('aria-pressed', d); $('#dark').title = d ? 'İşıqlı rejim' : 'Qaranlıq rejim'; };
 if (localStorage.getItem('tnt.dark')) document.documentElement.classList.add('dark');
 darkUi();

@@ -182,6 +182,11 @@
     alive.forEach((p, k) => { p.place = k + 1; });
     G.phase = 'over'; G.turn = -1;
   }
+  /* Qalan rəqiblərin hamısı oyundan çıxıbsa, oyunu dərhal bitirir */
+  function walk(G, now) {
+    if (G.phase === 'over') return false; const al = G.players.filter(p => !p.out), gone = al.filter(p => p.off && now - p.off > AWAY_MS); if (!gone.length || al.length - gone.length !== 1) return false;
+    let k = al.length; gone.sort((a, b) => a.chips - b.chips).forEach(p => { p.place = k--; p.out = true; p.chips = 0; }); G.walk = 1; G.seq++; finish(G); return true;
+  }
   /* Vaxta bağlı növbəti addım (fasilələri index.html müəyyən edir) */
   function advance(G, now) {
     if (G.phase === 'deal') { toNext(G); return; }
@@ -210,7 +215,7 @@
     const shown = p => !p.folded && G.open && p.hole;
     return {
       mid: G.mid, seq: G.seq, hand: G.hand, phase: G.phase, dealer: G.dealer, turn: G.turn, board: G.board.slice(), pot: G.pot, cur: G.cur, minR: G.minR,
-      sbv: G.sbv, bbv: G.bbv, open: !!G.open, last: !!G.last, res: G.res || null, mi: me,
+      sbv: G.sbv, bbv: G.bbv, open: !!G.open, last: !!G.last, walk: G.walk || 0, res: G.res || null, mi: me,
       L: G.phase === 'bet' && G.turn === me ? legal(G, me) : null,
       players: G.players.map((p, i) => ({ name: p.name, bot: p.bot, chips: p.chips, bet: p.bet, folded: p.folded, out: p.out, place: p.place, act: p.act, off: p.off ? 1 : 0, dealt: !!p.hole, hole: p.hole && (i === me || shown(p)) ? p.hole.slice() : null }))
     };
@@ -261,5 +266,5 @@
     return { k: 'fold' };
   }
 
-  root.PK = { START, HANDS_PER_LEVEL, BLINDS, CAT, score, category, bestFive, handName, newGame, startHand, legal, apply, advance, view, equity, botMove, blindsOf };
+  root.PK = { START, HANDS_PER_LEVEL, BLINDS, CAT, score, category, bestFive, handName, newGame, startHand, legal, apply, advance, walk, view, equity, botMove, blindsOf };
 })(typeof self !== 'undefined' ? self : this);

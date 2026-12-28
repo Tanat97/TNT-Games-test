@@ -18,7 +18,7 @@
     Object.assign(N, { on: false, host: false, playing: false, code: '', seats: [], me: 0, ping: 0 }); tries = heard = 0;
   }
   function leave() { if (N.host) conns.forEach(c => tx(c, { t: 'bye' })); else tx(up, { t: 'bye' }); close(); }
-  function fail(why) { close(); N.hooks.end(why); }
+  function fail(why) { const n = N.on ? N.seats.filter(Boolean).length : 0; close(); N.hooks.end(why, n); }
   /* ---------- otaq sahibi ---------- */
   async function create(who) {
     leave(); name = text(who, 'Oyunçu'); N.hooks.status('wait'); const g = gen; if (!await lib()) { if (g === gen) N.hooks.status('nolib'); return; } if (g !== gen) return;

@@ -698,23 +698,26 @@ function openPlayers() {
   modal(`<h3>Oyunçular</h3>${l.length ? `<div class="flist">${l.map((p, i) => `<button class="pli" data-pl="${i}"><span class="av" style="background:${colorOf(p.name)}">${esc((p.name || '?')[0].toUpperCase())}</span><b>${esc(p.name || 'Oyunçu')}</b><span class="muted small">${p.bot ? 'Kompüter' : ''}</span></button>`).join('')}</div>` : '<p class="muted">Burada hələ başqa oyunçu görünmür. Dostunuz otağa qoşulanda profili burada çıxacaq.</p>'}`);
   $('#mBox').querySelectorAll('[data-pl]').forEach(b => { b.onclick = () => openCard(l[+b.dataset.pl]); });
 }
-let shopTo = null;
+let shopTo = null, shopCoins = null;   // mağaza oyunun üstündə pəncərə kimi açılır, oyun arxada açıq qalır
 function openShop(to) {
   closeModal(); closeShop(); shopTo = to;
-  const f = document.createElement('iframe'); f.id = 'shopo'; f.title = 'Mağaza: ' + to.name + ' üçün hədiyyə'; f.name = 'tnt?to=' + encodeURIComponent(to.name); f.src = 'dizayn/index.html?v=5#magaza';   // ad ünvana yazılmır
+  const f = document.createElement('iframe'); f.id = 'shopo'; f.title = 'Mağaza: ' + to.name + ' üçün hədiyyə'; f.name = 'tnt?to=' + encodeURIComponent(to.name) + (shopCoins === null ? '' : '&c=' + shopCoins); f.src = 'dizayn/index.html?v=6';   // ad ünvana yazılmır
   onTop().appendChild(f); f.addEventListener('load', () => f.contentWindow.focus()); history.pushState({ shop: 1 }, '');
 }
 function closeShop(back) { const f = $('#shopo'); if (!f) return; f.remove(); if (!back && history.state && history.state.shop) history.back(); const g = $('#player iframe'); if (g) g.contentWindow.focus(); }
 addEventListener('popstate', () => closeShop(true));   // telefonun "geri" düyməsi oyundan yox, mağazadan çıxarır
 document.addEventListener('fullscreenchange', () => ['modal', 'toasts', 'shopo'].forEach(i => { const e = document.getElementById(i); if (e && !(i === 'shopo' && e.parentNode === onTop())) { if (i === 'shopo') closeShop(); else onTop().appendChild(e); } }));
 function giftSent(m) {
-  const to = shopTo; closeShop(); if (!to || m.own) return; let ok = false;
+  // Pəncərə bağlanır, animasiya toxunuşları tutmadan oyunun üstündə bitir
+  const to = shopTo, f = $('#shopo'); if ($('#giftfx')) $('#giftfx').remove(); f.id = 'giftfx'; setTimeout(() => f.remove(), 3000);
+  if (history.state && history.state.shop) history.back(); const pg = $('#player iframe'); if (pg) pg.contentWindow.focus();
+  shopCoins = m.coins | 0; if (!to || m.own) return; let ok = false;
   if (to.uid && $('#player')) try { ok = $('#player iframe').contentWindow.TNTGift(to.uid, m.g, m.q); } catch (e) {}
   toast(ok ? 'Hədiyyə göndərildi' : 'Hədiyyə sınaq kimi göstərildi', ok ? to.name + ' onu öz ekranında görür.' : to.bot ? to.name + ' kompüter oyunçusudur.' : to.name + ' bu oyunda sizinlə deyil, ona görə çatmadı.');
 }
 function giftFx(m) {
   if ($('#giftfx')) $('#giftfx').remove(); if (!/^\w{1,20}$/.test(m.g)) return;
-  const f = document.createElement('iframe'); f.id = 'giftfx'; f.title = 'Hədiyyə'; f.name = 'tnt?fx=' + m.g + '&q=' + (m.q | 0) + '&from=' + encodeURIComponent(m.from); f.src = 'dizayn/index.html?v=5'; onTop().appendChild(f);
+  const f = document.createElement('iframe'); f.id = 'giftfx'; f.title = 'Hədiyyə'; f.name = 'tnt?fx=' + m.g + '&q=' + (m.q | 0) + '&from=' + encodeURIComponent(m.from); f.src = 'dizayn/index.html?v=6'; onTop().appendChild(f);
   setTimeout(() => f.remove(), 12000); toast('🎁 ' + (m.from || 'Dostunuz') + ' sizə hədiyyə göndərdi');
 }
 function openRules(id) {

@@ -30,6 +30,9 @@ button:hover{background:#ffc21a}button:focus-visible{outline:4px solid #ffc21a;o
 #pads button.down{background:rgba(255,255,255,.5)}
 #pads svg{width:34px;height:34px;fill:currentColor;pointer-events:none}
 #pl{left:16px}#pr{left:106px}#pj{right:18px}
+/* Yan ekran: düymələr səhnəni örtmür */
+.land #pads button{width:47px;height:132px;border-radius:16px;bottom:14px}.land #pl{left:4px}.land #pr{left:55px}.land #pads #pj{right:6px;width:94px}
+.land #bar{flex-direction:column;top:6px;right:6px;gap:5px;width:94px}.land #bar button{min-height:40px;padding:0 4px;font-size:14px}
 </style></head><body>
 <div id="stage"><canvas id="c"></canvas></div>
 <div id="bar" hidden><button id="skip" hidden>Keç (ayıbdır)</button><button id="again">Yenidən</button><button id="mute" aria-pressed="false">Səs: var</button><button id="back">Menyu</button></div>
@@ -41,5 +44,5 @@ button:hover{background:#ffc21a}button:focus-visible{outline:4px solid #ffc21a;o
 <button id="play">Oyna</button><div id="grid"></div>
 <p id="stat"></p><p>Ox düymələri və ya A/D: hərəkət. Boşluq, W və ya yuxarı ox: tullanmaq. R: yenidən. Esc: menyu.</p></div>
 <div id="end" class="panel" hidden><h1 id="endT"></h1><p id="score"></p><button id="nextS" hidden>2-ci sezona keç</button><button id="home">Menyuya qayıt</button></div>
-<script src="engine.js?v=3"></script><script src="levels.js?v=3"></script><script src="levels2.js?v=2"></script><script src="ui.js?v=3"></script>
+<script src="engine.js?v=3"></script><script src="levels.js?v=3"></script><script src="levels2.js?v=2"></script><script src="ui.js?v=4"></script>
 </body></html>

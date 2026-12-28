@@ -373,7 +373,8 @@ function layout() {
   const playing = !!M; $('pad').hidden = !(touch && playing); document.body.classList.toggle('tall', touch && playing && innerHeight > innerWidth);
   const r = $('stage').getBoundingClientRect(), c = M ? M.c : R, f = FB.geo(c), dpr = Math.min(2.5, devicePixelRatio || 1); if (!r.width || !r.height) return;
   view.w = r.width; view.h = r.height; view.dpr = dpr; view.rot = r.height > r.width; const L = 2 * (f.w + FB.MX) + 6, H = 2 * (f.h + FB.MY) + 6;
-  view.k = view.rot ? Math.min(view.h / L, view.w / H) : Math.min(view.w / L, view.h / H); view.id = c.size + '' + c.surf + c.fmt;
+  view.k = view.rot ? Math.min(view.h / L, view.w / H) : Math.min((view.w - (touch && playing ? 212 : 0)) / L, view.h / H);   // yan ekranda idarə düymələri meydançanın kənarında qalır
+   view.id = c.size + '' + c.surf + c.fmt;
   [cv, bg].forEach(x => { x.width = Math.round(r.width * dpr); x.height = Math.round(r.height * dpr); }); pitch(f, LOOK[c.surf], c.surf);
 }
 const path = (g, P) => { g.beginPath(); P.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](X(...p), Y(...p))); };

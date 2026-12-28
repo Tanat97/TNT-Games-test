@@ -677,16 +677,28 @@ async function searchPeople() {
   box.innerHTML = us.map(u => `<div class="frow">${avatar(u)}<div class="fi" data-user="${u.uid}"><b>${esc(fullName(u))}</b><span class="muted small">@${esc(u.nick)} · ★ ${totals(u).level}</span></div><div class="fb">${friendBtn(u.uid)}</div></div>`).join('') || '<div class="muted">Heç kim tapılmadı.</div>';
 }
 
+/* ---------- oyun qaydaları (qaydalar.js) ---------- */
+function openRules(id) {
+  const R = TNT_RULES[id]; if (!R) return; const ul = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  modal(`<div class="rules"><h3>${esc(G[id].name)}</h3><h4>Necə idarə olunur</h4>${ul(R.i)}<h4>Qaydalar</h4>${ul(R.r)}<button type="button" class="btn" data-close>Oyuna qayıt</button></div>`);
+}
+/* Telefonu yana çevirmək: ekranın fırlanması bağlı olsa da işləyir (Android). iPhone-da oyunçu telefonu özü çevirir */
+async function rotatePlayer() {
+  const land = innerWidth > innerHeight;
+  try { if (!document.fullscreenElement) await $('#player').requestFullscreen(); await screen.orientation.lock(land ? 'portrait' : 'landscape'); }
+  catch (e) { toast('Telefonu yana çevirin', 'Ekranın avtomatik fırlanması açıq olmalıdır.'); }
+}
+
 /* ---------- player ---------- */
 /* Üfüqi telefon ekranına sığmayan oyunlar: telefonu çevirməyi xahiş edirik */
 const SIDEWAYS = ['eseb', 'koz'];   // enli səhnəli oyunlar: şaquli telefonda çox kiçik görünür
 function openPlayer(id, suffix) {
   room = null;
   pullSaves(); TNT_track(id); startSession(id, suffix);
-  const s = stat(prof, id), el = document.createElement('div'); el.className = 'player'; el.id = 'player';
+  const s = stat(prof, id), el = document.createElement('div'); el.className = 'player'; el.id = 'player'; el.dataset.g = id;
   el.innerHTML = `<div class="pbar"><a class="btn ghost xs" id="pBack" href="#/" aria-label="Oyundan çıx">← <span class="lbl">Geri</span></a><span class="t">${esc(G[id].name)}</span>
-    ${G[id].solo ? '' : '<button class="btn xs" id="pInv">👥 Dəvət et</button>'}
-    <span class="sp"><span class="badge" id="pLvl">★ ${TNT.levelOf(s.xp)}</span> <span id="pRt">${s.rating} reytinq</span>${document.fullscreenEnabled ? '<button id="pFs" aria-label="Tam ekran" title="Tam ekran"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>' : ''}</span></div>
+    ${G[id].solo ? '' : '<button class="btn xs" id="pInv" aria-label="Dəvət et">👥<span class="iv"> Dəvət et</span></button>'}
+    <span class="sp"><span class="badge" id="pLvl">★ ${TNT.levelOf(s.xp)}</span> <span id="pRt">${s.rating} reytinq</span>${TNT_RULES[id] ? '<button class="btn ghost xs" id="pRul">Qaydalar</button>' : ''}${document.fullscreenEnabled && screen.orientation && screen.orientation.lock && matchMedia('(pointer:coarse)').matches ? '<button id="pRot" aria-label="Ekranı yan çevir" title="Ekranı yan çevir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="13" width="14" height="8" rx="2"/><path d="M8 9V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4M19 8c2 2 2 5 1 7m0 0-2.500-1.500M20 15l2-2"/></svg></button>' : ''}${document.fullscreenEnabled ? '<button id="pFs" aria-label="Tam ekran" title="Tam ekran"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>' : ''}</span></div>
     <div class="vbar" hidden></div>
     <div class="pload" role="status"><i></i>${esc(G[id].name)} yüklənir…</div>
     <iframe data-src="${id}/${suffix ? esc(suffix) : ''}" title="${esc(G[id].name)}" allow="clipboard-write; fullscreen; autoplay; web-share"></iframe>`;
@@ -1110,7 +1122,7 @@ $('#auth').addEventListener('click', e => { if (e.target.id === 'auth' || e.targ
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-play],[data-fav],[data-auth],[data-tab],[data-user],[data-addf],[data-acc],[data-unf],[data-invite],[data-sendinv],[data-gpick],[data-join],[data-decl],[data-close],[data-cat],#dark,#avb,#out,#bell,#pInv,#pFs,#aEye,#pBack,#pLeave');
+  const t = e.target.closest('[data-play],[data-fav],[data-auth],[data-tab],[data-user],[data-addf],[data-acc],[data-unf],[data-invite],[data-sendinv],[data-gpick],[data-join],[data-decl],[data-close],[data-cat],#dark,#avb,#out,#bell,#pInv,#pFs,#pRul,#pRot,#aEye,#pBack,#pLeave');
   if (!t) { $('#menu') && $('#menu').classList.remove('on'); return; }
   const ds = t.dataset;
   if (ds.close !== undefined) return closeModal();
@@ -1124,6 +1136,8 @@ document.addEventListener('click', async e => {
   if (ds.tab) { rTab = ds.tab; return route(); }
   if (ds.cat) { location.replace('#/oyunlar' + (ds.cat === 'all' ? '' : '/' + ds.cat)); return; }
   if (t.id === 'aEye') { const p = $('#aPass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; t.textContent = show ? 'Gizlət' : 'Göstər'; t.setAttribute('aria-pressed', show); return; }
+  if (t.id === 'pRul') return openRules($('#player').dataset.g);
+  if (t.id === 'pRot') return void rotatePlayer();
   if (t.id === 'pFs') { if (document.fullscreenElement) document.exitFullscreen(); else $('#player').requestFullscreen().catch(() => {}); return; }
   if (ds.user && !e.target.closest('button')) { closeModal(); location.hash = '#/u/' + ds.user; return; }
   if (ds.addf) {

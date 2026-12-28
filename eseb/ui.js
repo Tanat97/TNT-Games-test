@@ -66,7 +66,7 @@
   }
   function show(m) {
     mode = m; $('menu').hidden = m !== 'menu'; $('end').hidden = m !== 'end'; $('bar').hidden = m !== 'play';
-    $('pads').hidden = m !== 'play' || !touch; clearKeys();
+    $('pads').hidden = m !== 'play' || !touch; resize(); clearKeys();
     if (m === 'menu') menu();
     if (document.activeElement) document.activeElement.blur();
   }
@@ -116,7 +116,8 @@
 
   // ---- Drawing
   function resize() {
-    const k = Math.min(innerWidth / VW, innerHeight / VH), d = Math.min(3, devicePixelRatio || 1);
+    const side = innerWidth > innerHeight && !$('pads').hidden ? 212 : 0;   // yan ekranda düymələr səhnənin yanında durur
+    document.body.classList.toggle('land', !!side); const k = Math.min((innerWidth - side) / VW, innerHeight / VH), d = Math.min(3, devicePixelRatio || 1);
     cv.style.width = VW * k + 'px'; cv.style.height = VH * k + 'px';
     cv.width = Math.max(1, Math.round(VW * k * d)); cv.height = Math.max(1, Math.round(VH * k * d));
   }
@@ -216,7 +217,7 @@
   addEventListener('blur', clearKeys);
   document.addEventListener('visibilitychange', clearKeys);
   addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('pointerdown', e => { wake(); if (e.pointerType === 'touch' && !touch) { touch = true; $('pads').hidden = mode !== 'play'; } }, true);
+  addEventListener('pointerdown', e => { wake(); if (e.pointerType === 'touch' && !touch) { touch = true; $('pads').hidden = mode !== 'play'; resize(); } }, true);
   [['pl', 'l'], ['pr', 'r'], ['pj', 'j']].forEach(([id, k]) => {
     const b = $(id), off = e => { K[k].delete(e.pointerId); if (!K[k].size) b.classList.remove('down'); };
     b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { } K[k].add(e.pointerId); if (k === 'j') jq = true; b.classList.add('down'); });

@@ -159,7 +159,7 @@
     const id = m[0]; if (!guest()) { const c = own.car(id); return c ? c.g : null; }
     if (!grids[id]) grids[id] = Sim.grid(m[4], m[3]); return grids[id];
   }
-  function dropCar(id) { const c = cars[id]; if (!c) return; G.scene.remove(c.m.group); M.disposeCar(c.m); if (c.cust) G.scene.remove(c.cust); delete cars[id]; delete grids[id]; }
+  function dropCar(id) { const c = cars[id]; if (!c) return; G.scene.remove(c.m.group); M.disposeCar(c.m); if (c.cust) { G.scene.remove(c.cust); c.cust.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } delete cars[id]; delete grids[id]; }
   function ensure(id, ty, colr, look, x, z, h) {
     let c = cars[id]; if (c) return c;
     const m = M.car(ty, colr, null); m.group.position.set(x, 0, z); m.group.rotation.y = h; G.scene.add(m.group);

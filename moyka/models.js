@@ -21,9 +21,11 @@
   const SILL = 0.3, AX = [0.17, 0.82], WR = 0.33;
   function shape(def) {
     const L = def.L, W = def.W, P = def.p, belt0 = Math.min(def.H * 0.64, 1.02);
-    const top = u => { u = clamp(u, 0, 1); for (let i = 1; i < P.length; i++) if (u <= P[i][0]) { const a = P[i - 1], b = P[i], t = (u - a[0]) / (b[0] - a[0]); return lerp(a[1], b[1], t * t * (3 - 2 * t) * 0.35 + t * 0.65); } return P[P.length - 1][1]; };
+    const prof = u => { u = clamp(u, 0, 1); for (let i = 1; i < P.length; i++) if (u <= P[i][0]) { const a = P[i - 1], b = P[i], t = (u - a[0]) / (b[0] - a[0]); return lerp(a[1], b[1], t * t * (3 - 2 * t) * 0.35 + t * 0.65); } return P[P.length - 1][1]; };
     const e = u => Math.abs(u * 2 - 1);
-    const hw = u => W / 2 * Math.pow(Math.max(0, 1 - Math.pow(e(u), 7)), 1 / 7) * (1 - 0.06 * e(u) * e(u));
+    /* uclarda profil sırt hündürlüyünə enir: bamper üzü şaquli olur */
+    const top = u => { const k = clamp((1 - e(u)) / 0.03, 0, 1); return SILL + (prof(u) - SILL) * Math.sqrt(k); };
+    const hw = u => W / 2 * (0.8 + 0.2 * Math.pow(Math.max(0, 1 - Math.pow(e(u), 4)), 1 / 4)) * (1 - 0.05 * e(u) * e(u));
     const belt = u => Math.min(top(u) - 0.02, belt0 + (u > 0.5 ? -0.03 : 0.02) * e(u));
     /* yarım kəsik (sol): sırtdan dama qədər nöqtələr */
     function half(u) {

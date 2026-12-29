@@ -335,7 +335,7 @@ td .pl>div{min-width:0}.pl>div{overflow-wrap:anywhere}
 @media (max-height:480px) and (orientation:landscape){
   .player{inset:0;display:grid;grid-template:"p v" auto "f f" minmax(0,1fr) / minmax(0,1fr) auto;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
   body.playing header,body.playing .tabbar{display:none}
-  .pbar{grid-area:p;padding:2px 10px;gap:8px;min-height:40px;border-top:0}.pbar .btn.xs{min-height:34px}.vbar{grid-area:v;max-width:46vw;padding:1px 10px;gap:6px;border-top:0}.player iframe{grid-area:f;height:100%}
+  .pbar{grid-area:p;padding:2px 10px;gap:8px;min-height:40px;border-top:0}.pbar .btn.xs{min-height:34px}.vbar{grid-area:v;max-width:46vw;padding:1px 10px;gap:6px;border-top:0}.player iframe{grid-area:f;height:auto;min-height:0;align-self:stretch}.player>.pload{grid-area:f}
   #pRt,.vbar>.vb span{display:none}.vbar>.vb{width:38px;min-height:34px;padding:0;justify-content:center}
   .vpan{max-height:80%}.modal .box{max-height:94dvh}
 }

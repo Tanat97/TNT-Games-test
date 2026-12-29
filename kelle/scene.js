@@ -10,7 +10,7 @@
 
   function layout(touch) {
     const nw = innerWidth, nh = innerHeight; w = nw; h = nh; dpr = Math.min(window.devicePixelRatio || 1, 2) * quality; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); port = h > w * 1.05;
-    if (port) { s = w >= 600 ? w / (W + 30) : w / 900; gy = h - (touch ? clamp(h * 0.36, 236, 330) : 170); }
+    if (port) { s = w / (W + 30); /* şaquli telefonda da bütün meydança və hər iki qapı görünür */ gy = h - (touch ? clamp(h * 0.36, 236, 330) : 170); }
     else { const strip = touch ? clamp(h * 0.24, 82, 150) : clamp(h * 0.17, 92, 150); s = Math.min(w / (W + 30), (h - strip) / 540); gy = h - strip; }
     paint();
   }

@@ -99,7 +99,7 @@ function setupWorld() {
     if (!o.isMesh) return;
     const m = o.material;
     if (/^(Road|Verge|Kerbs|StartLine|Ground|Hill)/.test(o.name)) o.receiveShadow = HI;
-    if (m && m.name === 'M_FlameGlass') { m.emissiveMap.wrapT = THREE.RepeatWrapping; m.emissiveMap.needsUpdate = true; anim.flames.push(m); }
+    if (m && m.name === 'M_FlameGlass') { m.userData.base = m.emissiveIntensity; anim.flames.push(m); }
     if (m && m.name === 'M_Water') {
       m.roughness = 0.04; m.metalness = 0.0; m.color.set(0x0b3442); m.envMapIntensity = 1.25;
       m.normalScale.set(0.6, 0.6); m.normalMap.wrapS = m.normalMap.wrapT = THREE.RepeatWrapping; anim.water = m;
@@ -299,7 +299,7 @@ function cycleCam() { SV.cam = (SV.cam + 1) % 3; save(); flash(['Arxa kamera', '
 const tmpV = new THREE.Vector3();
 function updateCamera(dt) {
   const p = player, f = S.fwd(p), sp = Math.abs(f), sx = Math.sin(p.h), cz = Math.cos(p.h);
-  const cfg = [[7.6, 2.7, 1.25], [5.4, 1.95, 1.0], [-0.35, 1.12, 1.05]][SV.cam];
+  const cfg = [[7.6, 2.7, 1.25], [5.4, 1.95, 1.0], [-1.25, 1.18, 1.05]][SV.cam];
   const back = cfg[0] + sp * 0.03, up = cfg[1];
   tmpV.set(p.x - sx * back, up, p.z - cz * back);
   if (SV.cam === 2) camPos.copy(tmpV); else camPos.lerp(tmpV, ease(9, dt));
@@ -362,7 +362,7 @@ renderer.setAnimationLoop(() => {
   timer.update(); const dt = clamp(timer.getDelta(), 0, 0.1);
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
   if (anim.water) { anim.water.normalMap.offset.x += dt * 0.012; anim.water.normalMap.offset.y += dt * 0.007; }
-  anim.flames.forEach(m => { m.emissiveMap.offset.y -= dt * 0.035; });
+  anim.t = (anim.t || 0) + dt; anim.flames.forEach((m, i) => { m.emissiveIntensity = m.userData.base * (0.8 + 0.2 * Math.sin(anim.t * 2.3 + i) * Math.sin(anim.t * 3.7)); });
   if (T && player && !paused) frame(dt);
   else if (T && phase === 'menu') menuOrbit(dt);
   if (smoke) { smoke.update(paused ? 0 : dt, 0.6); sparks.update(paused ? 0 : dt, -9); }

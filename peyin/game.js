@@ -1,0 +1,896 @@
+/* PEYİN FERMASI — qrafika, birinci şəxs idarəetmə, səs, interfeys.
+   Modellər, teksturlar və hissəcik şəkilləri Blender-də hazırlanıb (assets/), məntiq sim.js-dədir. */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Timer } from 'three/addons/misc/Timer.js';
+import * as D from './data.js';
+import * as Sim from './sim.js';
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const PI = Math.PI;
+const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
+document.body.classList.toggle('touch', TOUCH);
+const V = '?v=1';
+const fmt = v => (Math.round(v * 10) / 10).toLocaleString('az').replace(/\u00a0/g, ' ');
+const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
+const stars = n => '★'.repeat(n);
+
+/* ---------- ayarlar və yaddaş ---------- */
+const SKEY = 'peyin-set', KEY = 'peyin-1';
+const SV = Object.assign({ snd: true, q: TOUCH ? 'lo' : 'hi', sens: 1 }, (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
+const saveSV = () => { try { localStorage.setItem(SKEY, JSON.stringify(SV)); } catch (e) { /* bağlı */ } };
+const HI = SV.q === 'hi';
+let played = 0;
+function readSave() { try { const o = JSON.parse(localStorage.getItem(KEY)); if (!o || !o.d) return null; played = +o.n || 0; return JSON.parse(o.d); } catch (e) { return null; } }
+
+/* ---------- render ---------- */
+const canvas = $('cv');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: HI, powerPreference: 'high-performance' }); }
+catch (e) { $('ldT').textContent = 'Bu cihazda 3D qrafika (WebGL) işləmir.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, HI ? 1.5 : 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = HI;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 1500);
+scene.add(camera);
+const FOG_DAY = new THREE.Color(0xc9d6dc), FOG_NIGHT = new THREE.Color(0x0e1624), FOG_DAWN = new THREE.Color(0xe8c8a8);
+scene.fog = new THREE.FogExp2(FOG_DAY.clone(), 0.0032);
+const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x5a5236, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
+const SUN0 = new THREE.Vector3(0.76, 0.375, -0.532).normalize();     // Blender-dəki günəşlə eyni (render_farm.py)
+sun.castShadow = HI;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 140 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+window.PF = { renderer, scene, camera };
+let composer = null;
+if (HI) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.45, 0.4, 0.9));
+  composer.addPass(new OutputPass());
+}
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight);
+});
+
+/* ---------- yükləmə ---------- */
+const prog = {};
+const bar = () => { const v = Object.values(prog); $('ldB').style.width = Math.round(v.reduce((a, b) => a + b, 0) / 8 * 100) + '%'; };
+const gl = new GLTFLoader(), tl = new THREE.TextureLoader();
+const loadGLB = (u, k) => new Promise((res, rej) => gl.load(u + V, g => { prog[k] = 1; bar(); res(g); }, x => { if (x.total) { prog[k] = x.loaded / x.total; bar(); } }, rej));
+const loadTex = (u, k) => new Promise((res, rej) => tl.load(u + V, t => { prog[k] = 1; bar(); res(t); }, undefined, rej));
+let L, farmG, propsG, T = {};
+async function load() {
+  const r = await Promise.all([
+    fetch('assets/farm.json' + V).then(x => x.json()).then(j => { prog.j = 1; bar(); return j; }),
+    loadGLB('assets/farm.glb', 'f'), loadGLB('assets/props.glb', 'p'),
+    loadTex('assets/env.jpg', 'e'), loadTex('assets/sky.jpg', 's'), loadTex('assets/puff.png', 'u'), loadTex('assets/fly.png', 'y'), loadTex('assets/heart.png', 'h')
+  ]);
+  [L, farmG, propsG, T.env, T.sky, T.puff, T.fly, T.heart] = r;
+}
+
+/* ---------- prototiplər ---------- */
+const P = {};
+function setupProtos() {
+  for (const o of propsG.scene.children) { o.position.set(0, 0, 0); P[o.name] = o; }
+  propsG.scene.traverse(o => { if (o.isMesh) { o.castShadow = HI; o.receiveShadow = HI; } });
+}
+const part = (root, n) => root.getObjectByName(n);
+function clone(name, tint) {
+  const o = P[name].clone(true);
+  if (tint) o.traverse(m => { if (m.isMesh && m.material && m.material.name === 'M_Paint') { m.material = m.material.clone(); m.material.color.set(tint); } });
+  return o;
+}
+/* bir prototipin hissələrindən InstancedMesh qurur: bir növ = bir çəkiliş.
+   sub verilibsə yalnız o alt obyekt (məs. Belt_Surf), verilməyibsə alt obyektlərsiz gövdə */
+const SUB = /_(Surf|Feed|Load|Ram|Bricks|Drum|Rotor|Sign|Face|Body|Head|Tail|Leg_[FB][LR])$/;
+function makeInst(name, max, sub) {
+  const root = P[name], node = sub && sub !== name ? root.getObjectByName(sub) : root, meshes = [], tmp = new THREE.Matrix4();
+  root.updateMatrixWorld(true);
+  const walk = o => {
+    if (o !== node && SUB.test(o.name) && !(o.isMesh && o.parent && o.parent.name === o.name.replace(/_\d+$/, ''))) return;
+    if (o.isMesh) {
+      const m = new THREE.InstancedMesh(o.geometry, o.material, max);
+      m.count = 0; m.castShadow = HI; m.receiveShadow = HI; m.frustumCulled = false;
+      m.userData.local = tmp.copy(root.matrixWorld).invert().multiply(o.matrixWorld).clone();
+      meshes.push(m); scene.add(m);
+    }
+    o.children.forEach(walk);
+  };
+  walk(node);
+  const M = new THREE.Matrix4();
+  return {
+    meshes, n: 0,
+    set(i, mat) { for (const m of meshes) { M.multiplyMatrices(mat, m.userData.local); m.setMatrixAt(i, M); } },
+    done(n) { this.n = n; for (const m of meshes) { m.count = n; m.instanceMatrix.needsUpdate = true; } }
+  };
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0);
+const mat4 = (x, y, z, ry, sx = 1, sy = sx, sz = sx) => { _e.set(0, ry, 0); _q.setFromEuler(_e); return _m.compose(_v.set(x, y, z), _q, _s.set(sx, sy, sz)); };
+
+/* ---------- mətnli lövhələr (canvas tekstura) ---------- */
+function signTex(lines, w = 512, h = 192, bg = '#f2ead8') {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#5a4020'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach(([t, size, col], i) => { g.fillStyle = col || '#3a2810'; g.font = `900 ${size}px Rubik, Arial, sans-serif`; g.fillText(t, w / 2, h * (i + 0.5) / lines.length + (lines.length === 1 ? 0 : 4)); });
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; return tx;
+}
+function setFace(obj, faceName, lines, w, h) {
+  const f = part(obj, faceName); if (!f) return;
+  f.material = new THREE.MeshStandardMaterial({ map: signTex(lines, w, h), roughness: 0.8 });
+}
+
+/* ---------- dünya ---------- */
+const anim = { windows: [], warm: [], belts: [], tuft: null };
+const colliders = { circ: [], box: [], seg: [], pc: [], pb: [] };
+function setupWorld() {
+  for (const t of [T.env, T.sky]) { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; }
+  scene.background = T.sky;
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromEquirectangular(T.env).texture;
+  scene.environmentIntensity = 0.7;
+  pm.dispose();
+  const W = farmG.scene;
+  W.children.filter(o => /^P_/.test(o.name)).forEach(o => W.remove(o));     // Blender prototipləri (instancing mənbəyi)
+  W.traverse(o => {
+    if (!o.isMesh) return;
+    const nm = o.material && o.material.name;
+    if (/^(Ground|Lane|Yard|Road|Pad_|Path_|PenMud|GateMud)/.test(o.name)) { o.receiveShadow = HI; if (o.name !== 'Ground') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; } }
+    else if (!/Mountains/.test(o.name)) { o.castShadow = HI; o.receiveShadow = HI; }
+    if (nm === 'M_Window') anim.windows.push(o.material);
+    if (o.isInstancedMesh) {
+      o.frustumCulled = false;
+      const isTree = /Walnut|Poplar/.test(nm || '') || /Walnut|Poplar/.test(o.name) || /WalnutLeaf|PoplarLeaf|Bark/.test(nm || '');
+      if (nm === 'M_Tuft') { o.castShadow = false; anim.tuft = o; }
+      if (isTree || nm === 'M_Hay' || nm === 'M_Rock') {
+        const r = nm === 'M_Hay' ? 1.0 : nm === 'M_Rock' ? 0.4 : 0.45;
+        for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _m); _v.setFromMatrixPosition(_m); if (Math.abs(_v.x) < 80 && Math.abs(_v.z) < 80) colliders.circ.push({ x: _v.x, z: _v.z, r }); }
+      }
+    }
+  });
+  scene.add(W);
+  const box = (c, w, d) => colliders.box.push({ x0: c[0] - w / 2, x1: c[0] + w / 2, z0: c[1] - d / 2, z1: c[1] + d / 2 });
+  box(L.barn, 12.3, 9.3); box(L.house, 10.2, 7.2); box([L.house[0], L.house[1] + 4.2], 10.2, 1.4);
+  colliders.circ.push({ x: L.well[0], z: L.well[1], r: 1.0 });
+}
+
+/* ---------- oyun vəziyyəti ---------- */
+let G, S, A;          // Sim, state, actions
+const ents = { cows: new Map(), robots: new Map(), pens: [], machines: {}, markers: {}, sale: null, sorter: null, belts: {}, lamps: [] };
+let patInst = [], itemInst, beltFrame, beltSurf, fencePost, fenceRail;
+
+function penGeo(i) { return L.pens[i]; }
+function buildStatic() {
+  // qəbul məntəqəsi, paylayıcı yeri, lampalar
+  const sp = clone('SalePoint'); sp.position.set(L.sale[0], 0, L.sale[1]); scene.add(sp); ents.sale = sp;
+  setFace(sp, 'Sale_Sign', [['QƏBUL MƏNTƏQƏSİ', 50], [D.VAL.slice(1).map((v, i) => (i + 1) + '★ ' + v + '₼').join('   '), 30, '#7a4a10']], 1024, 300);
+  colliders.box.push({ x0: L.sale[0] - 1.8, x1: L.sale[0] + 1.8, z0: L.sale[1] - 1.0, z1: L.sale[1] + 0.2 });
+  for (const [x, z] of L.lamps) { const l = clone('LampPost'); l.position.set(x, 0, z); l.rotation.y = x < 0 ? PI / 2 : -PI / 2; scene.add(l); colliders.circ.push({ x, z, r: 0.2 }); }
+  P.LampPost.traverse(o => { if (o.isMesh && o.material.name === 'M_Warm') anim.warm.push(o.material); });
+  // fence, pat, belt instance pools
+  fencePost = makeInst('FencePost', 200); fenceRail = makeInst('FenceRail', 200);
+  patInst = ['Pat1', 'Pat2', 'Pat3'].map(n => makeInst(n, 200));
+  itemInst = makeInst('Pat2', 300);
+  beltFrame = makeInst('Belt', 260, 'Belt'); beltSurf = makeInst('Belt', 260, 'Belt_Surf');
+  const bm = beltSurf.meshes[0] && beltSurf.meshes[0].material;
+  if (bm && bm.map) { bm.map.wrapS = bm.map.wrapT = THREE.RepeatWrapping; anim.beltMat = bm; }
+  for (const m of patInst.concat([itemInst])) m.meshes.forEach(x => { x.castShadow = false; });
+}
+
+/* otlaqlar: hasar, yemlik, suluq, toplama qutusu, satılıq lövhəsi */
+function buildPens() {
+  let np = 0, nr = 0;
+  colliders.seg = []; colliders.pc = []; colliders.pb = [];
+  ents.pens.forEach(e => e && e.g && scene.remove(e.g));
+  ents.pens = [];
+  L.pens.forEach((pg, i) => {
+    const pen = S.pens[i], g = new THREE.Group(), e = { g };
+    const [cx, cz] = pg.c, hw = pg.w / 2, hd = pg.d / 2, gx = pg.gate[0];
+    if (pen.own) {
+      const C = [[cx - hw, cz - hd], [cx + hw, cz - hd], [cx + hw, cz + hd], [cx - hw, cz + hd]];
+      for (let s = 0; s < 4; s++) {
+        const a = C[s], b = C[(s + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(len / 2), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+        const gateSide = Math.abs(a[0] - gx) < 0.1 && Math.abs(b[0] - gx) < 0.1;
+        for (let k = 0; k < n; k++) {
+          const x = a[0] + ux * len * k / n, z = a[1] + uz * len * k / n, x2 = a[0] + ux * len * (k + 1) / n, z2 = a[1] + uz * len * (k + 1) / n;
+          fencePost.set(np++, mat4(x, 0, z, 0));
+          const inGate = gateSide && Math.abs((z + z2) / 2 - pg.gate[1]) < 1.6;
+          if (!inGate) {
+            const ang = Math.atan2(-(z2 - z), x2 - x);
+            fenceRail.set(nr++, mat4(x, 0, z, ang, len / n / 2, 1, 1));
+            colliders.seg.push([x, z, x2, z2]);
+          }
+        }
+      }
+      const tr = clone('Trough'); tr.position.set(pg.trough[0], 0, pg.trough[1]); g.add(tr); e.trough = tr; e.feed = part(tr, 'Trough_Feed');
+      colliders.pb.push({ x0: pg.trough[0] - 1.05, x1: pg.trough[0] + 1.05, z0: pg.trough[1] - 0.4, z1: pg.trough[1] + 0.4 });
+      const wt = clone('WaterTrough'); wt.position.set(pg.water[0], 0, pg.water[1]); wt.rotation.y = PI / 2; g.add(wt);
+      const hp = clone('Hopper'); hp.position.set(pg.hopper[0], 0, pg.hopper[1]); hp.rotation.y = gx < 0 ? PI / 2 : -PI / 2; g.add(hp); e.hopper = hp; e.load = part(hp, 'Hopper_Load');
+      colliders.pc.push({ x: pg.hopper[0], z: pg.hopper[1], r: 0.85 });
+    } else {
+      const sb = clone('SignBoard'); sb.position.set(gx + (gx < 0 ? 0.9 : -0.9), 0, pg.gate[1]); sb.rotation.y = gx < 0 ? PI / 2 : -PI / 2; g.add(sb); e.sign = sb;
+      setFace(sb, 'SignBoard_Face', [['SATILIR', 64, '#8a2a10'], [`${money(D.PEN_PRICE[i])}₼ · səviyyə ${D.PEN_LVL[i]}`, 40]], 512, 192);
+    }
+    scene.add(g); ents.pens.push(e);
+  });
+  fencePost.done(np); fenceRail.done(nr);
+}
+
+/* tikililər: tikilməyibsə, yerində lövhə dayanır */
+const MNAME = { press: 'Press', mixer: 'Mixer', biogas: 'Biogas', windmill: 'Windmill' };
+const MCOL = { press: '#3f7d3a', mixer: '#c8742a', biogas: '#5a7a8a', windmill: '#a03a2a', sorter: '#d6a21e' };
+function faceSorter(x, z) { const dx = L.sorter[0] - x, dz = L.sorter[1] - z, l = Math.hypot(dx, dz); return Math.atan2(-dx / l, -dz / l); }
+function buildMachines() {
+  for (const k of ['sorter', 'press', 'mixer', 'biogas', 'windmill']) {
+    const pos = k === 'sorter' ? L.sorter : L.pads[k];
+    const have = S.b[k], e = ents.machines[k];
+    if (have && !e) {
+      if (ents.markers[k]) { scene.remove(ents.markers[k]); ents.markers[k] = null; }
+      const o = clone(k === 'sorter' ? 'Sorter' : MNAME[k], MCOL[k]);
+      o.position.set(pos[0], 0, pos[1]);
+      o.rotation.y = k === 'windmill' ? 0 : k === 'sorter' ? 0 : faceSorter(pos[0], pos[1]);
+      scene.add(o);
+      ents.machines[k] = { o, ram: part(o, 'Press_Ram'), drum: part(o, 'Mixer_Drum'), rotor: part(o, 'Windmill_Rotor'), bricks: part(o, 'Press_Bricks'), t: 0 };
+      if (ents.machines[k].bricks) ents.machines[k].bricks.visible = false;
+      colliders.circ.push({ x: pos[0], z: pos[1], r: { sorter: 1.0, press: 1.3, mixer: 1.2, biogas: 2.5, windmill: 1.6 }[k], m: k });
+      if (k === 'biogas') { const gen = new THREE.Vector3(3.6, 0, 0).applyAxisAngle(_up, o.rotation.y); colliders.circ.push({ x: pos[0] + gen.x, z: pos[1] + gen.z, r: 0.9, m: k }); }
+    } else if (!have && !ents.markers[k]) {
+      const b = D.BUILD[k], sb = clone('SignBoard');
+      sb.position.set(pos[0], 0, pos[1] + (k === 'sorter' ? 0 : 1.5)); sb.rotation.y = 0; scene.add(sb);
+      setFace(sb, 'SignBoard_Face', [['TİKİNTİ YERİ', 34, '#6a5a3c'], [b.name, 52], [`${money(b.price)}₼ · səviyyə ${b.lvl}`, 34, '#7a4a10']], 512, 220);
+      ents.markers[k] = sb;
+    }
+  }
+}
+
+/* konveyerlər: xətt açıqdırsa 1 m-lik seqmentlərlə düzülür */
+let beltKey = '';
+function buildBelts() {
+  const on = k => k[0] === 'h' ? S.pens[+k[1]].conveyor && S.b.sorter : k === 'sale' ? S.b.sorter : S.b[k];
+  const keys = Object.keys(G.G.lines).filter(on), key = keys.join(',');
+  if (key === beltKey) return; beltKey = key;
+  let n = 0;
+  for (const k of keys) {
+    const Pth = G.G.lines[k];
+    for (let s = 0; s < Pth.len - 0.01; s += 1) {
+      const [x, z, h] = Sim.pointAt(Pth, s), seg = Math.min(1, Pth.len - s);
+      const m = mat4(x, 0, z, h, 1, 1, seg);
+      beltFrame.set(n, m); beltSurf.set(n, m); n++;
+    }
+  }
+  beltFrame.done(n); beltSurf.done(n);
+}
+
+/* ---------- inəklər ---------- */
+function makeCow(c) {
+  const o = P.Cow.clone(true); let hide = null; P.Cow.traverse(m => { if (!hide && m.isMesh && m.material.name === 'M_Hide') hide = m.material; }); const mat = hide.clone();
+  mat.color.set(c.col);
+  o.traverse(m => { if (m.isMesh && m.material.name === 'M_Hide') m.material = mat; });
+  const legs = ['FL', 'FR', 'BL', 'BR'].map(n => part(o, 'Cow_Leg_' + n));
+  const e = { o, head: part(o, 'Cow_Head'), tail: part(o, 'Cow_Tail'), legs, ph: Math.random() * 6, px: c.x, pz: c.z, hd: 0 };
+  e.headRx = e.head ? e.head.rotation.x : 0;
+  o.position.set(c.x, 0, c.z); o.rotation.y = c.h;
+  const s = 0.92 + (c.id % 5) * 0.035; o.scale.setScalar(s);
+  scene.add(o); return e;
+}
+function syncCows(dt) {
+  const seen = new Set();
+  S.pens.forEach(pen => pen.cows.forEach(c => {
+    seen.add(c.id); let e = ents.cows.get(c.id);
+    if (!e) { e = makeCow(c); ents.cows.set(c.id, e); }
+    const mv = Math.hypot(c.x - e.px, c.z - e.pz) / Math.max(dt, 1e-3); e.px = c.x; e.pz = c.z;
+    e.o.position.set(c.x, 0, c.z);
+    let d = c.h - e.o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); e.o.rotation.y += d * ease(10, dt);
+    const walking = mv > 0.08; e.ph += dt * (walking ? 5.5 * Math.min(1.6, mv / 0.55) : 0);
+    const sw = walking ? Math.sin(e.ph) * 0.42 : 0;
+    if (e.legs[0]) { e.legs[0].rotation.x = sw; e.legs[3].rotation.x = sw; e.legs[1].rotation.x = -sw; e.legs[2].rotation.x = -sw; }
+    const grazing = c.st === 'eat' || (c.st === 'idle' && (c.id + Math.floor(S.t / 6)) % 3 === 0);
+    e.hd += ((grazing ? 0.75 : 0) - e.hd) * ease(3, dt);
+    if (e.head) e.head.rotation.x = e.headRx + e.hd + (grazing ? Math.sin(S.t * 3 + c.id) * 0.05 : 0);
+    if (e.tail) e.tail.rotation.z = Math.sin(S.t * 2.2 + c.id * 1.7) * 0.25;
+    if (c.mood > 0 && Math.random() < dt * 0.35) fx.heart(c.x, 2.0, c.z);
+  }));
+  for (const [id, e] of ents.cows) if (!seen.has(id)) { scene.remove(e.o); ents.cows.delete(id); }
+}
+
+/* ---------- robotlar ---------- */
+function syncRobots(dt) {
+  const seen = new Set();
+  for (const r of S.robots) {
+    seen.add(r.id); let e = ents.robots.get(r.id);
+    if (!e) {
+      const o = clone('Robot', S.robo2 ? '#e0a020' : '#f2c230'), load = P.Pat1.clone(true); load.scale.setScalar(0.55); load.position.set(0, 0.42, 0.5); o.add(load);
+      e = { o, load }; scene.add(o); ents.robots.set(r.id, e);
+    }
+    e.o.position.set(r.x, r.moving ? Math.abs(Math.sin(S.t * 14 + r.id)) * 0.02 : 0, r.z);
+    e.o.rotation.y = r.h; e.load.visible = r.load.length > 0;
+  }
+  for (const [id, e] of ents.robots) if (!seen.has(id)) { scene.remove(e.o); ents.robots.delete(id); }
+}
+
+/* ---------- peyinlər və konveyer üstündəki əşyalar ---------- */
+function syncPats() {
+  const n = [0, 0, 0];
+  for (const q of S.pats) {
+    const k = q.id % 3, s = q.t < 0.35 ? 0.3 + q.t * 2 : 1, sy = q.t < 0.35 ? s * 1.4 : 1;
+    patInst[k].set(n[k]++, mat4(q.x, 0.005, q.z, q.id * 2.3, s * (0.85 + q.st * 0.05), sy * (0.8 + q.st * 0.08), s * (0.85 + q.st * 0.05)));
+  }
+  patInst.forEach((m, k) => m.done(n[k]));
+  let ni = 0;
+  for (const k in S.items) {
+    const a = S.items[k], Pth = G.G.lines[k]; if (!a || !Pth) continue;
+    for (const it of a) { const [x, z, h] = Sim.pointAt(Pth, it.s); itemInst.set(ni++, mat4(x, 0.62, z, h + it.st, 0.5)); }
+  }
+  itemInst.done(ni);
+}
+
+/* ---------- yemlik, qutu, maşın animasiyası ---------- */
+function syncPenProps() {
+  ents.pens.forEach((e, i) => {
+    const pen = S.pens[i];
+    if (e.feed) { const f = pen.trough / D.TROUGH_CAP[pen.big ? 1 : 0]; e.feed.visible = f > 0.01; e.feed.position.y = 0.18 + 0.26 * clamp(f, 0, 1); }
+    if (e.load) { const f = pen.hop.length / D.HOPPER_CAP; e.load.visible = f > 0; e.load.position.y = 0.95 + 0.25 * f; }
+  });
+}
+function syncMachines(dt) {
+  const st = S.status || {};
+  const pr = ents.machines.press;
+  if (pr && pr.ram) { pr.t += dt * (st.press === 'run' ? 1 : 0); const ph = (S.prog.press / 5); const k = st.press === 'run' ? Math.max(0, Math.sin(ph * PI * 2 - PI / 2)) : 0; pr.ram.position.y = 1.38 - 0.5 * k; }
+  if (pr && pr.bricks) { pr.bt = Math.max(0, (pr.bt || 0) - dt); pr.bricks.visible = pr.bt > 0; }
+  const mx = ents.machines.mixer; if (mx && mx.drum) mx.drum.rotation.x += dt * (st.mixer === 'run' ? 2.4 : 0);
+  const wm = ents.machines.windmill; if (wm && wm.rotor) wm.rotor.rotation.z += dt * (1.6 + Math.sin(S.t * 0.3) * 0.5);
+  const bg = ents.machines.biogas;
+  if (bg && st.biogas === 'run' && Math.random() < dt * 6) { _v.set(-2.6, 3.75, -1.4); bg.o.localToWorld(_v); fx.flame(_v.x, _v.y, _v.z); }
+}
+
+/* ---------- hissəciklər: toz/buxar, milçəklər, ürəkciklər ---------- */
+const fx = (() => {
+  const puffs = [], hearts = [], flies = [];
+  const pool = (arr, n, make) => { for (let i = 0; i < n; i++) { const s = make(); s.visible = false; scene.add(s); arr.push({ s, t: 9, life: 1 }); } };
+  let ready = false;
+  function init() {
+    T.puff.colorSpace = THREE.SRGBColorSpace;
+    pool(puffs, 36, () => { const tx = T.puff.clone(); tx.repeat.set(0.25, 0.25); tx.needsUpdate = true; return new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: true })); });
+    T.heart.colorSpace = THREE.SRGBColorSpace;
+    pool(hearts, 14, () => new THREE.Sprite(new THREE.SpriteMaterial({ map: T.heart, transparent: true, depthWrite: false })));
+    T.fly.colorSpace = THREE.SRGBColorSpace;
+    const fm = new THREE.SpriteMaterial({ map: T.fly, transparent: true, depthWrite: false });
+    for (let i = 0; i < 30; i++) { const s = new THREE.Sprite(fm); s.scale.setScalar(0.06); s.visible = false; scene.add(s); flies.push({ s, a: Math.random() * 6, r: 0.2 + Math.random() * 0.25, h: 0.2 + Math.random() * 0.3, sp: 3 + Math.random() * 4 }); }
+    ready = true;
+  }
+  const take = arr => { let b = arr[0]; for (const p of arr) if (p.t >= p.life) return p; else if (p.t / p.life > b.t / b.life) b = p; return b; };
+  function puff(x, y, z, o = {}) {
+    if (!ready) return; const p = take(puffs);
+    Object.assign(p, { t: 0, life: o.life || 1.6, x, y, z, vy: o.vy ?? 0.5, vx: (Math.random() - 0.5) * 0.3, vz: (Math.random() - 0.5) * 0.3, sz: o.size || 0.8, grow: o.grow ?? 1.2, op: o.op ?? 0.7 });
+    p.s.material.color.set(o.col || 0xffffff); p.s.material.blending = o.add ? THREE.AdditiveBlending : THREE.NormalBlending; p.s.visible = true;
+  }
+  return {
+    init,
+    puff,
+    flame: (x, y, z) => puff(x, y, z, { col: 0xff9a3a, add: true, life: 0.7, vy: 1.4, size: 0.35, grow: 0.6, op: 0.9 }),
+    heart(x, y, z) { if (!ready) return; const p = take(hearts); Object.assign(p, { t: 0, life: 1.4, x: x + (Math.random() - 0.5) * 0.6, y, z: z + (Math.random() - 0.5) * 0.6 }); p.s.visible = true; },
+    update(dt) {
+      if (!ready) return;
+      for (const p of puffs) {
+        if (p.t >= p.life) { p.s.visible = false; continue; }
+        p.t += dt; const k = p.t / p.life, f = Math.min(15, Math.floor(k * 16));
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        p.s.position.set(p.x, p.y, p.z); p.s.scale.setScalar(p.sz * (1 + k * p.grow));
+        p.s.material.map.offset.set((f % 4) * 0.25, 0.75 - Math.floor(f / 4) * 0.25); p.s.material.opacity = p.op * (1 - k * k);
+      }
+      for (const p of hearts) {
+        if (p.t >= p.life) { p.s.visible = false; continue; }
+        p.t += dt; const k = p.t / p.life; p.s.position.set(p.x, p.y + k * 0.9, p.z); p.s.scale.setScalar(0.28 * (k < 0.2 ? k / 0.2 : 1)); p.s.material.opacity = 1 - k * k;
+      }
+      // milçəklər: oyunçuya ən yaxın, 4 saniyədən köhnə peyinlərin üstündə
+      const near = S.pats.filter(q => q.t > 4).map(q => [q, (q.x - me.x) ** 2 + (q.z - me.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]).slice(0, 10);
+      flies.forEach((f, i) => {
+        const q = near[Math.floor(i / 3)];
+        if (!q) { f.s.visible = false; return; }
+        f.a += dt * f.sp; const pt = q[0];
+        f.s.visible = true; f.s.position.set(pt.x + Math.cos(f.a) * f.r, f.h + Math.sin(f.a * 2.3) * 0.08, pt.z + Math.sin(f.a * 1.3) * f.r);
+      });
+    }
+  };
+})();
+
+/* ---------- səs (sintez, fayl yoxdur) ---------- */
+const Sfx = (() => {
+  let A = null, out = null, nb = null;
+  function wake() {
+    if (A) { if (A.state === 'suspended') A.resume(); return; }
+    try {
+      A = new (window.AudioContext || window.webkitAudioContext)(); out = A.createGain(); out.gain.value = SV.snd ? 0.6 : 0; out.connect(A.destination);
+      nb = A.createBuffer(1, A.sampleRate, A.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      ambient();
+    } catch (e) { A = null; }
+  }
+  const vol = (x, z) => x === undefined ? 1 : clamp(1 - Math.hypot(x - me.x, z - me.z) / 30, 0, 1);
+  function noise(dur, f0, q, g0, t0 = 0, type = 'lowpass') {
+    const s = A.createBufferSource(); s.buffer = nb; const f = A.createBiquadFilter(); f.type = type; f.frequency.value = f0; f.Q.value = q;
+    const g = A.createGain(), t = A.currentTime + t0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); return f;
+  }
+  function tone(f0, f1, dur, type, g0, t0 = 0) {
+    const o = A.createOscillator(), g = A.createGain(), t = A.currentTime + t0; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function ambient() {
+    // quşlar və külək: təsadüfi cik-cik
+    setInterval(() => {
+      if (!A || !SV.snd || document.hidden) return;
+      const night = S && (S.clock < 0.24 || S.clock > 0.8);
+      if (night) { if (Math.random() < 0.5) for (let i = 0; i < 3; i++) tone(4200, 4000, 0.04, 'sine', 0.025, i * 0.09); return; }
+      if (Math.random() < 0.6) { const f = 2400 + Math.random() * 1800; for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) tone(f, f * 1.25, 0.09, 'sine', 0.035, i * 0.13); }
+    }, 1700);
+  }
+  return {
+    wake,
+    set(on) { SV.snd = on; saveSV(); if (out) out.gain.value = on ? 0.6 : 0; },
+    moo(x, z, hungry) {
+      if (!A) return; const v = vol(x, z) * 0.5; if (v < 0.02) return;
+      const o = A.createOscillator(), f = A.createBiquadFilter(), f2 = A.createBiquadFilter(), g = A.createGain(), t = A.currentTime, p = 95 + Math.random() * 30, dur = hungry ? 1.6 : 1.2;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(p * 0.9, t); o.frequency.linearRampToValueAtTime(p * 1.15, t + 0.3); o.frequency.linearRampToValueAtTime(p * 0.8, t + dur);
+      f.type = 'bandpass'; f.frequency.setValueAtTime(450, t); f.frequency.linearRampToValueAtTime(750, t + 0.35); f.frequency.linearRampToValueAtTime(380, t + dur); f.Q.value = 3;
+      f2.type = 'lowpass'; f2.frequency.value = 1400;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.15); g.gain.setValueAtTime(v, t + dur - 0.3); g.gain.linearRampToValueAtTime(0, t + dur);
+      o.connect(f); f.connect(f2); f2.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    },
+    splat(x, z) { if (!A) return; const v = vol(x, z); if (v < 0.03) return; noise(0.18, 600, 0.8, 0.35 * v); tone(140, 60, 0.15, 'sine', 0.25 * v); },
+    scoop() { if (!A) return; noise(0.22, 2400, 1.2, 0.18, 0, 'bandpass'); noise(0.12, 500, 1, 0.25, 0.12); },
+    cash() { if (!A) return; tone(1320, 1320, 0.12, 'triangle', 0.18); tone(1760, 1760, 0.2, 'triangle', 0.16, 0.08); },
+    coin() { if (!A) return; tone(2000, 2400, 0.07, 'triangle', 0.08); },
+    thump(x, z) { if (!A) return; const v = vol(x, z); if (v < 0.05) return; tone(90, 40, 0.25, 'sine', 0.4 * v); noise(0.15, 300, 1, 0.2 * v); },
+    pour() { if (!A) return; noise(0.7, 900, 0.7, 0.18); },
+    buy() { if (!A) return; tone(660, 660, 0.1, 'square', 0.06); tone(990, 990, 0.16, 'square', 0.06, 0.1); },
+    lvl() { if (!A) return;[523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.16, i * 0.11)); },
+    nope() { if (!A) return; tone(220, 160, 0.18, 'square', 0.06); },
+    bot(x, z) { if (!A) return; const v = vol(x, z); if (v < 0.1) return; tone(900, 1300, 0.06, 'square', 0.03 * v); }
+  };
+})();
+
+/* ---------- oyunçu: birinci şəxs ---------- */
+const me = { x: 0, z: 9, yaw: PI, pitch: -0.18, bob: 0, scoop: 0 };
+const inp = { x: 0, y: 0, run: 0, use: false };
+window.PF.__me = me; window.PF.sim = () => G; window.PF.__inp = inp; window.PF.__t = () => [target && target.kind, useT];
+const keys = {};
+let started = false, paused = true, panOpen = false;
+function look(dx, dy) { me.yaw -= dx * 0.0023 * SV.sens; me.pitch = clamp(me.pitch - dy * 0.0023 * SV.sens, -1.4, 1.3); }
+function axes() { inp.x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); inp.y = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); inp.run = keys.ShiftLeft || keys.ShiftRight ? 1 : 0; }
+function release() { for (const k in keys) keys[k] = 0; inp.x = inp.y = inp.run = 0; inp.use = false; }
+const lock = () => { if (TOUCH) return; try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* olmur */ } };
+
+function collide(nx, nz) {
+  const R = 0.35;
+  for (const c of colliders.circ.concat(colliders.pc)) { const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + R; if (d < m && d > 1e-4) { nx = c.x + dx / d * m; nz = c.z + dz / d * m; } }
+  for (const e of ents.cows.values()) { const dx = nx - e.px, dz = nz - e.pz, d = Math.hypot(dx, dz), m = 0.75 + R; if (d < m && d > 1e-4) { nx = e.px + dx / d * m; nz = e.pz + dz / d * m; } }
+  for (const b of colliders.box.concat(colliders.pb)) {
+    if (nx > b.x0 - R && nx < b.x1 + R && nz > b.z0 - R && nz < b.z1 + R) {
+      const pl = [nx - (b.x0 - R), (b.x1 + R) - nx, nz - (b.z0 - R), (b.z1 + R) - nz], k = pl.indexOf(Math.min(...pl));
+      if (k === 0) nx = b.x0 - R; else if (k === 1) nx = b.x1 + R; else if (k === 2) nz = b.z0 - R; else nz = b.z1 + R;
+    }
+  }
+  for (const [x1, z1, x2, z2] of colliders.seg) {
+    const sx = x2 - x1, sz = z2 - z1, l2 = sx * sx + sz * sz, t = clamp(((nx - x1) * sx + (nz - z1) * sz) / l2, 0, 1), px = x1 + sx * t, pz = z1 + sz * t, dx = nx - px, dz = nz - pz, d = Math.hypot(dx, dz);
+    if (d < 0.32 && d > 1e-4) { nx = px + dx / d * 0.32; nz = pz + dz / d * 0.32; }
+  }
+  return [clamp(nx, -75, 75), clamp(nz, -75, 75)];
+}
+function move(dt) {
+  if (paused || panOpen) return;
+  const mud = (Math.abs(me.x) < 10 && me.z > -40 && me.z < 6) || (Math.abs(me.x) < 3 && me.z > 6);
+  const l = Math.hypot(inp.x, inp.y);
+  if (l < 0.06) { return; }
+  const sp = (inp.run || (TOUCH && l > 0.97) ? 5.6 : 3.4) * (S.boots && mud ? 1.25 : 1) * (TOUCH ? Math.min(1, l) : 1);
+  const fx_ = inp.x / l, fy = inp.y / l;
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw);
+  const vx = (-s * fy + c * fx_) * sp, vz = (-c * fy - s * fx_) * sp;
+  [me.x, me.z] = collide(me.x + vx * dt, me.z + vz * dt);
+  const moving = Math.hypot(vx, vz) > 0.2; me.bob += dt * (moving ? (inp.run ? 11 : 8) : 0);
+}
+
+/* ---------- əl arabası və kürək (görünən alətlər) ---------- */
+let vmBarrow, vmLoad, vmShovel;
+function setupViewModel() {
+  vmBarrow = clone('Barrow', '#b8402a'); vmBarrow.rotation.y = PI; vmBarrow.position.set(0, -1.12, -1.7);
+  vmLoad = part(vmBarrow, 'Barrow_Load'); camera.add(vmBarrow);
+  vmShovel = clone('Shovel'); vmShovel.position.set(0.5, -0.78, -0.62); vmShovel.rotation.set(-0.5, -0.25, -0.35); camera.add(vmShovel);
+  [vmBarrow, vmShovel].forEach(o => o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } }));
+}
+function syncViewModel(dt) {
+  const f = S.barrow.length / A.cap();
+  vmLoad.visible = f > 0; vmLoad.scale.set(1, Math.max(0.05, f) * 1.4, 1);
+  const b = Math.sin(me.bob) * 0.02, b2 = Math.abs(Math.cos(me.bob)) * 0.015;
+  vmBarrow.position.set(b, -1.12 + b2, -1.7);
+  me.scoop = Math.max(0, me.scoop - dt * 3.2); const k = Math.sin(me.scoop * PI);
+  vmShovel.position.set(0.5 - k * 0.25, -0.78 - k * 0.2 + b2, -0.62 - k * 0.3);
+  vmShovel.rotation.set(-0.5 - k * 0.9, -0.25 + k * 0.3, -0.35 + k * 0.2);
+}
+
+/* ---------- hədəf seçmə və əməllər ---------- */
+let target = null, useT = 0;
+const _f = new THREE.Vector3(), _p = new THREE.Vector3();
+function aimAt(x, y, z, maxD) {
+  _p.set(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  const d = _p.length(); if (d > maxD) return -1;
+  return _p.normalize().dot(_f) - d * 0.012;
+}
+function findTarget() {
+  camera.getWorldDirection(_f);
+  let best = null, bs = 0.86;
+  const cand = (kind, x, y, z, maxD, extra, thr = 0.86) => { const s = aimAt(x, y, z, maxD); if (s > Math.max(bs, thr)) { bs = s; best = Object.assign({ kind, x, y, z }, extra); } };
+  const hf = Math.hypot(_f.x, _f.z) || 1, hx = _f.x / hf, hz = _f.z / hf;
+  for (const q of S.pats) {
+    const dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz); if (d > 2.3) continue;
+    const hd = d < 0.35 ? 1 : (dx * hx + dz * hz) / d; if (hd < 0.72) continue;
+    const sc = 0.88 + hd * 0.06 - d * 0.03 + Math.max(0, aimAt(q.x, 0.05, q.z, 3)) * 0.04;
+    if (sc > bs) { bs = sc; best = { kind: 'pat', x: q.x, y: 0.05, z: q.z, id: q.id, st: q.st }; }
+  }
+  S.pens.forEach((pen, i) => {
+    if (!pen.own) { const pg = L.pens[i]; cand('pen', pg.gate[0], 1.2, pg.gate[1], 4, { p: i }, 0.8); return; }
+    for (const c of pen.cows) if (Math.abs(c.x - me.x) < 4 && Math.abs(c.z - me.z) < 4) cand('cow', c.x, 1.1, c.z, 3.2, { id: c.id, c, p: i }, 0.84);
+    const pg = L.pens[i];
+    cand('trough', pg.trough[0], 0.4, pg.trough[1], 2.8, { p: i }, 0.8);
+    cand('hopper', pg.hopper[0], 1.1, pg.hopper[1], 2.8, { p: i }, 0.8);
+  });
+  cand('sale', L.sale[0], 1.0, L.sale[1] - 0.4, 3.6, {}, 0.72);
+  for (const k of ['sorter', 'press', 'mixer', 'biogas', 'windmill']) {
+    const pos = k === 'sorter' ? L.sorter : L.pads[k];
+    if (S.b[k]) cand('machine', pos[0], 1.2, pos[1], k === 'biogas' ? 6 : 4, { m: k }, 0.8);
+    else cand('marker', pos[0], 1.2, pos[1] + (k === 'sorter' ? 0 : 1.5), 4, { m: k }, 0.8);
+  }
+  for (const r of S.robots) if (Math.abs(r.x - me.x) < 4 && Math.abs(r.z - me.z) < 4) cand('robot', r.x, 0.6, r.z, 3, { r }, 0.86);
+  return best;
+}
+function promptFor(t) {
+  if (!t) return null;
+  const pen = t.p !== undefined ? S.pens[t.p] : null;
+  switch (t.kind) {
+    case 'pat': return S.barrow.length >= A.cap() ? ['Araba doludur', 'Dolu', true] : [`Yığ ${stars(t.st)} · ${D.VAL[t.st]}₼`, 'Yığ'];
+    case 'cow': { const c = t.c; return c.mood > D.PET_TIME - 8 ? [`${c.name} razıdır`, 'Sığalla', true] : [`Sığalla: ${c.name}`, 'Sığalla']; }
+    case 'trough': { const cap = D.TROUGH_CAP[pen.big ? 1 : 0], have = Math.floor(S.stock[pen.feed]); return pen.trough >= cap - 0.5 ? ['Yemlik doludur', 'Dolu', true] : have < 1 ? [`${D.FEEDS[pen.feed].name} qurtarıb: planşetdən al`, 'Al'] : [`Yem tök: ${D.FEEDS[pen.feed].name} (${have})`, 'Yem tök']; }
+    case 'hopper': return pen.hop.length && S.barrow.length < A.cap() ? [`Qutunu boşalt (${pen.hop.length})`, 'Götür'] : S.barrow.length ? [`Qutuya tök (${S.barrow.length})`, 'Tök'] : ['Toplama qutusu boşdur', 'Boş', true];
+    case 'sale': { if (!S.barrow.length) return ['Arabada peyin yoxdur', 'Sat', true]; const v = S.barrow.reduce((a, s) => a + D.VAL[s], 0); return [`Sat: ${S.barrow.length} peyin · ${v}₼`, 'Sat']; }
+    case 'machine': return [`${D.BUILD[t.m].name}: planşetdə bax`, 'Bax'];
+    case 'marker': return [`Tik: ${D.BUILD[t.m].name} · ${money(D.BUILD[t.m].price)}₼`, 'Tik'];
+    case 'pen': return [`Otlaq satılır: ${money(D.PEN_PRICE[t.p])}₼`, 'Al'];
+    case 'robot': return [`Robot: ${t.r.load.length ? 'peyin daşıyır' : 'peyin axtarır'}`, '—', true];
+  }
+  return null;
+}
+function act(t, repeat) {
+  if (!t) return false;
+  const pen = t.p !== undefined ? S.pens[t.p] : null;
+  switch (t.kind) {
+    case 'pat': {
+      if (S.barrow.length >= A.cap()) { if (!repeat) { hint('Araba doludur. Yarddakı Qəbul məntəqəsinə apar və sat.'); Sfx.nope(); } return false; }
+      let ids = [t.id];
+      if (S.shovel) ids = S.pats.filter(q => Math.hypot(q.x - t.x, q.z - t.z) < 1.3).map(q => q.id);
+      const n = A.collect(ids); if (n) { me.scoop = 1; Sfx.scoop(); fx.puff(t.x, 0.15, t.z, { col: 0x8a6a48, life: 0.8, vy: 0.3, size: 0.45, op: 0.6 }); }
+      return n > 0;
+    }
+    case 'cow': if (A.pet(t.id)) { for (let i = 0; i < 4; i++) fx.heart(t.c.x, 2.0, t.c.z); Sfx.moo(t.c.x, t.c.z); return true; } return false;
+    case 'trough': { const n = A.fill(t.p); if (n) { Sfx.pour(); toast(`Yemliyə ${n} porsiya ${D.FEEDS[pen.feed].name.toLowerCase()} töküldü`); return true; } if (S.stock[pen.feed] < 1) openPan('shop'); return false; }
+    case 'hopper': { if (pen.hop.length && S.barrow.length < A.cap()) { const n = A.fromHopper(t.p); if (n) { Sfx.scoop(); me.scoop = 1; } return n > 0; } const n = A.toHopper(t.p); if (n) Sfx.pour(); return n > 0; }
+    case 'sale': { const r = A.sell(); if (r) { Sfx.cash(); pop(`+${r.v}₼`, L.sale[0], 1.8, L.sale[1]); fx.puff(L.sale[0], 1.6, L.sale[1] - 0.4, { col: 0x8a6a48, size: 0.6 }); return true; } Sfx.nope(); return false; }
+    case 'machine': openPan(t.m === 'sorter' ? 'farm' : 'build'); return false;
+    case 'marker': openPan('build'); return false;
+    case 'pen': openPan('build'); return false;
+  }
+  return false;
+}
+
+/* ---------- interfeys: HUD, toast, pop, hint, etiket ---------- */
+function toast(t, cls) { const d = document.createElement('div'); d.textContent = t; if (cls) d.className = cls; $('toasts').append(d); setTimeout(() => d.remove(), 3200); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); }
+function pop(t, x, y, z) {
+  _p.set(x, y, z).project(camera); if (_p.z > 1 || Math.abs(_p.x) > 1.1 || Math.abs(_p.y) > 1.1) return false;
+  const b = document.createElement('b'); b.textContent = t; b.style.left = ((_p.x + 1) / 2 * innerWidth) + 'px'; b.style.top = ((1 - _p.y) / 2 * innerHeight) + 'px';
+  $('pops').append(b); setTimeout(() => b.remove(), 1300); return true;
+}
+let hintT = 0;
+function hint(t) { $('hint').textContent = t; $('hint').classList.add('on'); hintT = 5; }
+let lastMoney = 0;
+function hud() {
+  $('mv').textContent = money(S.money);
+  if (S.money > lastMoney + 0.5) { $('money').classList.remove('up'); void $('money').offsetWidth; $('money').classList.add('up'); }
+  lastMoney = S.money;
+  $('lv').textContent = S.lvl;
+  const a = D.xpFor(S.lvl), b = D.xpFor(S.lvl + 1); $('lvF').style.width = S.lvl >= D.MAX_LVL ? '100%' : clamp((S.xp - a) / (b - a) * 100, 0, 100) + '%';
+  const h = Math.floor(S.clock * 24), m = Math.floor((S.clock * 24 - h) * 60); $('clT').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  $('rBarV').textContent = S.barrow.length + '/' + A.cap(); $('rBar').classList.toggle('full', S.barrow.length >= A.cap());
+  const feed = Math.floor(D.FEED_KEYS.reduce((s, k) => s + S.stock[k], 0)); $('rFeedV').textContent = feed; $('rFeed').classList.toggle('low', feed < 6);
+  $('rPow').hidden = !(S.b.biogas || S.b.windmill); $('rPowV').textContent = Math.floor(S.power) + ' kVt';
+  $('rBag').hidden = !S.b.mixer && !S.bags; $('rBagV').textContent = S.bags;
+}
+function label(t) {
+  const el = $('lbl');
+  if (!t || !['cow', 'pat', 'machine', 'trough', 'hopper', 'robot'].includes(t.kind)) { el.innerHTML = ''; return; }
+  let html = '';
+  if (t.kind === 'cow') { const c = t.c; html = `${c.name}${c.mood > 0 ? ' ❤' : ''}<small>${!c.fed && c.next <= 0 ? 'Acdır: yemlik boşdur' : c.st === 'eat' ? 'Yeyir' : c.fed ? 'Toxdur' : 'Otlayır'}</small>`; }
+  else if (t.kind === 'pat') html = `<span class="st">${stars(t.st)}</span><small>${D.STAR_NAME[t.st]} peyin · ${D.VAL[t.st]}₼</small>`;
+  else if (t.kind === 'trough') { const pen = S.pens[t.p]; html = `Yemlik: ${Math.floor(pen.trough)}/${D.TROUGH_CAP[pen.big ? 1 : 0]}<small>${D.FEEDS[pen.feed].name}${pen.autofeed ? ' · avto' : ''}</small>`; }
+  else if (t.kind === 'hopper') { const pen = S.pens[t.p]; html = `Toplama qutusu: ${pen.hop.length}/${D.HOPPER_CAP}<small>${pen.conveyor && S.b.sorter ? 'Konveyer işləyir' : 'Konveyer yoxdur'}</small>`; }
+  else if (t.kind === 'robot') html = `Kürəkçi robot<small>${t.r.load.length}/${S.robo2 ? 4 : 2} peyin</small>`;
+  else if (t.kind === 'machine') {
+    const st = (S.status || {})[t.m], b = S.buf[t.m];
+    const word = { run: 'İşləyir', idle: 'Gözləyir', nopower: 'Elektrik yoxdur', nostraw: 'Saman qurtarıb' }[st] || 'İşləyir';
+    html = `${D.BUILD[t.m].name}<small>${t.m === 'sorter' ? 'Ulduza görə paylayır' : t.m === 'windmill' ? 'Elektrik: ' + Math.floor(S.power) + ' kVt' : word + (b ? ' · növbədə ' + b.length : '')}</small>`;
+  }
+  _p.set(t.x, t.y + (t.kind === 'cow' ? 1.0 : t.kind === 'pat' ? 0.45 : 1.2), t.z).project(camera);
+  if (_p.z > 1) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div style="left:${(_p.x + 1) / 2 * innerWidth}px;top:${(1 - _p.y) / 2 * innerHeight}px">${html}</div>`;
+}
+
+/* ---------- planşet ---------- */
+let tab = 'farm';
+const TABS = [['farm', 'Ferma'], ['shop', 'Mağaza'], ['build', 'Tikinti'], ['rank', 'Reytinq']];
+function openPan(t) { if (t) tab = t; panOpen = true; release(); if (document.pointerLockElement) document.exitPointerLock(); $('pan').hidden = false; renderPan(); }
+function closePan() { panOpen = false; $('pan').hidden = true; if (started && !paused) lock(); }
+const btn = (id, label, ok, cls = 'buy') => `<button class="${cls}" data-a="${id}" ${ok ? '' : 'disabled'}>${label}</button>`;
+function item(title, desc, right, cls = '') { return `<div class="it ${cls}"><div class="tx"><b>${title}</b><small>${desc}</small></div>${right}</div>`; }
+function renderPan() {
+  $('tabs').innerHTML = TABS.map(([k, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${n}</button>`).join('');
+  const sc = $('pBody').scrollTop; let h = '';
+  const lv = S.lvl, M = S.money;
+  if (tab === 'farm') {
+    h += `<div class="grid2"><div class="card2"><small>Pul</small><b>${money(M)}₼</b></div><div class="card2"><small>Ümumi qazanc</small><b>${money(S.earned)}₼</b></div><div class="card2"><small>Satılan peyin</small><b>${money(S.stats.sold)}</b></div><div class="card2"><small>İnək</small><b>${A.cowCount()}</b></div>${S.stats.kerme ? `<div class="card2"><small>Kərmə</small><b>${S.stats.kerme}</b></div>` : ''}${S.b.biogas || S.b.windmill ? `<div class="card2"><small>Elektrik</small><b>${Math.floor(S.power)}/${D.BATTERY} kVt</b></div>` : ''}</div>`;
+    S.pens.forEach((pen, i) => {
+      if (!pen.own) return;
+      h += `<h3>Otlaq ${i + 1} · ${pen.cows.length}/${D.PEN_CAP[pen.grow ? 1 : 0]} inək</h3>`;
+      h += `<p class="note">Yemlik: ${Math.floor(pen.trough)}/${D.TROUGH_CAP[pen.big ? 1 : 0]}${pen.autofeed ? ' (avto)' : ''} · qutu: ${pen.hop.length}/${D.HOPPER_CAP}${pen.fert > 0 ? ` · gübrə ${Math.ceil(pen.fert / 60)} dəq` : ''}</p>`;
+      h += `<div class="seg">${D.FEED_KEYS.map(k => `<button data-a="feed:${i}:${k}" class="${pen.feed === k ? 'on' : ''}" ${lv >= D.FEEDS[k].lvl ? '' : 'disabled'}>${D.FEEDS[k].name} ${D.FEEDS[k].st.join('–')}★${lv >= D.FEEDS[k].lvl ? '' : ' · səv. ' + D.FEEDS[k].lvl}</button>`).join('')}${S.bags ? `<button data-a="spread:${i}">Gübrə səp</button>` : ''}</div>`;
+      h += pen.cows.map(c => `<div class="it"><div class="tx"><b>${c.name}${c.mood > 0 ? ' ❤' : ''}</b><small>${!c.fed && c.next <= 0 ? 'Acdır' : c.fed ? 'Toxdur' : 'Otlayır'}</small></div>${A.cowCount() > 1 ? btn(`sellcow:${i}:${c.id}`, `Sat ${money(D.cowPrice(A.cowCount()) * 0.5)}₼`, true, 'buy') : ''}</div>`).join('');
+    });
+    if (S.b.sorter) {
+      h += '<h3>Paylayıcı: hansı ulduz hara gedir</h3><p class="note">Zəif peyini biogaza, qızılı kərmə presinə göndərmək sərfəlidir. Maşın yoxdursa və ya doludursa, peyin satışa gedir.</p>';
+      for (let st = 1; st <= 5; st++) h += `<div class="route"><span class="st">${stars(st)}</span><div class="seg">${[['sale', 'Satış'], ['press', 'Pres'], ['biogas', 'Biogaz'], ['mixer', 'Gübrə']].map(([k, n]) => `<button data-a="route:${st}:${k}" class="${S.route[st] === k ? 'on' : ''}" ${k === 'sale' || S.b[k] ? '' : 'disabled'}>${n}</button>`).join('')}</div></div>`;
+    }
+    if (S.b.mixer || S.bags) h += `<h3>Gübrə: ${S.bags} kisə</h3><div class="seg"><button data-a="auto" class="${S.autoSpread ? 'on' : ''}">Avto-səp ${S.autoSpread ? 'açıq' : 'bağlı'}</button>${S.bags ? `<button data-a="sellbags">Hamısını sat (${S.bags * 20}₼)</button>` : ''}</div>`;
+  } else if (tab === 'shop') {
+    h += '<h3>Yem (anbara gedir)</h3>';
+    for (const k of D.FEED_KEYS) {
+      const f = D.FEEDS[k], ok = lv >= f.lvl;
+      h += item(`${f.name} · ${f.st.join('–')}★`, ok ? `Anbarda ${Math.floor(S.stock[k])} porsiya · porsiyası ${fmt(f.price)}₼` : `Səviyyə ${f.lvl}-də açılır`, ok ? `<div class="seg">${btn(`buyfeed:${k}:10`, `10 · ${fmt(f.price * 10)}₼`, M >= f.price * 10)}${btn(`buyfeed:${k}:50`, `50 · ${fmt(f.price * 50)}₼`, M >= f.price * 50)}</div>` : '', ok ? '' : 'lock');
+    }
+    h += '<h3>İnəklər</h3>';
+    const cp = D.cowPrice(A.cowCount());
+    S.pens.forEach((pen, i) => { if (pen.own) { const full = pen.cows.length >= D.PEN_CAP[pen.grow ? 1 : 0]; h += item(`Otlaq ${i + 1}-ə inək`, full ? 'Otlaq doludur: Tikintidə genişləndir' : `${pen.cows.length}/${D.PEN_CAP[pen.grow ? 1 : 0]} · hər inək təxminən 34 saniyədə bir peyin salır`, btn(`cow:${i}`, `${money(cp)}₼`, !full && M >= cp)); } });
+    h += '<h3>Alətlər</h3>';
+    const bl = S.barrowLvl + 1;
+    h += item(`Əl arabası: ${D.BARROW[S.barrowLvl]} yer`, bl < D.BARROW.length ? `Növbəti: ${D.BARROW[bl]} yer` : 'Ən böyük araba', bl < D.BARROW.length ? btn('up:barrow', `${money(D.BARROW_PRICE[bl])}₼`, M >= D.BARROW_PRICE[bl]) : '<span class="tag">✓</span>', bl < D.BARROW.length ? '' : 'done');
+    for (const k of ['shovel', 'boots', 'robo2']) { const u = D.UPGRADES[k]; h += item(u.name, lv >= u.lvl ? u.desc : `Səviyyə ${u.lvl}-də açılır`, S[k] ? '<span class="tag">✓ var</span>' : btn('up:' + k, `${money(u.price)}₼`, lv >= u.lvl && M >= u.price), S[k] ? 'done' : lv >= u.lvl ? '' : 'lock'); }
+  } else if (tab === 'build') {
+    h += '<h3>Tikililər</h3>';
+    for (const k of ['sorter', 'windmill', 'press', 'biogas', 'mixer']) { const b = D.BUILD[k]; h += item(b.name, lv >= b.lvl ? b.desc : `Səviyyə ${b.lvl}-də açılır. ${b.desc}`, S.b[k] ? '<span class="tag">✓ tikilib</span>' : btn('build:' + k, `${money(b.price)}₼`, lv >= b.lvl && M >= b.price), S.b[k] ? 'done' : lv >= b.lvl ? '' : 'lock'); }
+    S.pens.forEach((pen, i) => {
+      if (!pen.own) { h += `<h3>Otlaq ${i + 1}</h3>` + item('Otlağı al', lv >= D.PEN_LVL[i] ? '20×14 m, hasar, yemlik, suluq, toplama qutusu və 1 inək' : `Səviyyə ${D.PEN_LVL[i]}-də açılır`, btn('pen:' + i, `${money(D.PEN_PRICE[i])}₼`, lv >= D.PEN_LVL[i] && M >= D.PEN_PRICE[i]), lv >= D.PEN_LVL[i] ? '' : 'lock'); return; }
+      h += `<h3>Otlaq ${i + 1}</h3>`;
+      const nr = S.robots.filter(r => r.p === i).length, rp = D.robotPrice(nr);
+      h += item(`Kürəkçi robot (${nr}/3)`, lv >= 2 ? 'Otlaqdakı peyini toplama qutusuna daşıyır.' : 'Səviyyə 2-də açılır', rp ? btn('robot:' + i, `${money(rp)}₼`, lv >= 2 && M >= rp) : '<span class="tag">✓ 3 robot</span>', rp ? (lv >= 2 ? '' : 'lock') : 'done');
+      for (const k of ['conveyor', 'autofeed', 'bigtrough', 'grow']) {
+        const it = D.PEN_ITEMS[k], has = pen[k === 'bigtrough' ? 'big' : k], needOk = !it.need || S.b[it.need];
+        h += item(it.name, lv < it.lvl ? `Səviyyə ${it.lvl}-də açılır` : !needOk ? 'Əvvəl paylayıcı tik' : it.desc, has ? '<span class="tag">✓</span>' : btn(`pi:${i}:${k}`, `${money(it.price)}₼`, lv >= it.lvl && needOk && M >= it.price), has ? 'done' : lv >= it.lvl && needOk ? '' : 'lock');
+      }
+    });
+  } else if (tab === 'rank') {
+    h += '<h3>Rayon reytinqi: ümumi qazanc</h3><p class="note">Qonşu fermalar da böyüyür. Birinci yerə çıx.</p>';
+    const list = D.RIVALS.map((r, i) => ({ n: r[0], v: S.rivals[i] })).concat([{ n: 'Sənin fermən', v: S.earned, me: true }]).sort((a, b) => b.v - a.v);
+    h += list.map((r, i) => `<div class="rank ${r.me ? 'me' : ''}"><i>${i + 1}</i><span>${r.me ? 'Sənin fermən' : r.n}</span><b>${money(r.v)}₼</b></div>`).join('');
+  }
+  $('pBody').innerHTML = h; $('pBody').scrollTop = sc;
+}
+function panAction(a) {
+  const [k, x, y] = a.split(':'); let ok = false, msg = '';
+  if (k === 'feed') ok = A.setFeed(+x, y);
+  else if (k === 'spread') { ok = A.spread(+x); msg = ok ? `Otlaq ${+x + 1}-ə gübrə səpildi: 5 dəqiqə +1★` : ''; }
+  else if (k === 'route') ok = A.setRoute(+x, y);
+  else if (k === 'auto') { S.autoSpread = !S.autoSpread; ok = true; }
+  else if (k === 'sellbags') { const v = A.sellBags(); ok = v > 0; if (ok) { Sfx.cash(); msg = `Gübrə satıldı: +${v}₼`; } }
+  else if (k === 'buyfeed') { ok = A.buyFeed(x, +y); if (ok) msg = `${y} porsiya ${D.FEEDS[x].name.toLowerCase()} anbara gəldi`; }
+  else if (k === 'cow') { ok = A.buyCow(+x); if (ok) msg = 'Yeni inək darvazadan girir'; }
+  else if (k === 'sellcow') { ok = A.sellCow(+x, +y); if (ok) { Sfx.cash(); msg = 'İnək satıldı'; } }
+  else if (k === 'up') { ok = A.upgrade(x); if (ok) msg = x === 'barrow' ? `Yeni araba: ${A.cap()} yer` : D.UPGRADES[x].name + ' alındı'; }
+  else if (k === 'build') { ok = A.build(x); if (ok) msg = D.BUILD[x].name + ' tikildi'; }
+  else if (k === 'pen') { ok = A.buyPen(+x); if (ok) msg = `Otlaq ${+x + 1} sənindir`; }
+  else if (k === 'robot') { ok = A.buyRobot(+x); if (ok) msg = 'Robot işə başladı'; }
+  else if (k === 'pi') { ok = A.buyPenItem(+x, y); if (ok) msg = D.PEN_ITEMS[y].name + ' quraşdırıldı'; }
+  if (ok) { if (['buyfeed', 'cow', 'up', 'build', 'pen', 'robot', 'pi'].includes(k)) Sfx.buy(); if (msg) toast(msg); refreshWorld(); save(); } else Sfx.nope();
+  renderPan();
+}
+function refreshWorld() { buildPens(); buildMachines(); buildBelts(); }
+
+/* ---------- hadisələr (sim → səs, hissəcik, toast) ---------- */
+let beltCash = 0, beltCashT = 0;
+function events() {
+  for (const e of G.ev) {
+    if (e.k === 'drop') { const q = S.pats.find(p => p.id === e.id); if (q) { Sfx.splat(q.x, q.z); fx.puff(q.x, 0.2, q.z, { col: 0xd8d0c0, life: 2.2, vy: 0.25, size: 0.35, op: 0.35 }); } }
+    else if (e.k === 'moo') { for (const pen of S.pens) { const c = pen.cows.find(c => c.id === e.id); if (c) { Sfx.moo(c.x, c.z, e.hungry); if (e.hungry && Math.hypot(c.x - me.x, c.z - me.z) < 25) hint(`${c.name} acdır: yemlik boşdur. Yemliyə yaxınlaşıb yem tök.`); } } }
+    else if (e.k === 'cash') { if (e.why === 'belt' || e.why === 'grid') { beltCash += e.v; } else if (e.why === 'kerme') { const m = ents.machines.press; if (m) { m.bt = 1.2; pop(`+${e.v}₼`, m.o.position.x, 2.6, m.o.position.z); Sfx.thump(m.o.position.x, m.o.position.z); fx.puff(m.o.position.x, 1.0, m.o.position.z, { col: 0x9a8060, size: 0.7 }); } } }
+    else if (e.k === 'lvl') { Sfx.lvl(); toast(`Səviyyə ${e.l}! ${unlocks(e.l)}`, 'gold'); try { if (window.TNT) TNT.report('peyin', { result: 'win', mode: 'bot', level: e.l }); } catch (x) { /* ayrıca */ } }
+    else if (e.k === 'hop') { const pg = L.pens[e.p]; Sfx.bot(pg.hopper[0], pg.hopper[1]); fx.puff(pg.hopper[0], 1.4, pg.hopper[1], { col: 0x8a6a48, size: 0.4, life: 0.8, op: 0.5 }); }
+    else if (e.k === 'gift') toast(`Qonşu ${e.n} porsiya saman gətirdi. Yemliyə tök.`, 'gold');
+    else if (e.k === 'bag') { const m = ents.machines.mixer; if (m) pop('+1 kisə', m.o.position.x, 2.2, m.o.position.z); }
+    else if (e.k === 'spread') { const pg = L.pens[e.p]; for (let i = 0; i < 6; i++) fx.puff(pg.c[0] + (Math.random() - 0.5) * 14, 0.3, pg.c[1] + (Math.random() - 0.5) * 9, { col: 0x9a8a5a, size: 1.2, op: 0.4 }); }
+  }
+  G.ev.length = 0;
+}
+function unlocks(l) {
+  const u = [];
+  for (const k in D.FEEDS) if (D.FEEDS[k].lvl === l) u.push(D.FEEDS[k].name);
+  for (const k in D.BUILD) if (D.BUILD[k].lvl === l) u.push(D.BUILD[k].name);
+  for (const k in D.PEN_ITEMS) if (D.PEN_ITEMS[k].lvl === l) u.push(D.PEN_ITEMS[k].name);
+  for (const k in D.UPGRADES) if (D.UPGRADES[k].lvl === l) u.push(D.UPGRADES[k].name);
+  D.PEN_LVL.forEach((v, i) => { if (v === l && i) u.push(`Otlaq ${i + 1}`); });
+  if (l === 2) u.push('Robot');
+  return u.length ? 'Açıldı: ' + u.join(', ') : '';
+}
+
+/* ---------- gecə-gündüz ---------- */
+const _c = new THREE.Color();
+function daylight() {
+  const a = (S.clock - 0.25) * PI * 2, el = Math.sin(a);           // 06:00 çıxır, 18:00 batır
+  const day = clamp(el * 3 + 0.25, 0, 1), dawn = clamp(1 - Math.abs(el) * 4, 0, 1) * (el > -0.2 ? 1 : 0);
+  _v.set(Math.cos(a) * 0.8, Math.max(0.08, el), -0.45).normalize();
+  sun.position.set(me.x + _v.x * 60, _v.y * 60, me.z + _v.z * 60); sun.target.position.set(me.x, 0, me.z);
+  sun.intensity = 2.6 * day; sun.color.setHex(0xffe2b8).lerp(_c.setHex(0xff9a5a), dawn * 0.7);
+  hemi.intensity = 0.18 + 0.6 * day; hemi.color.setHex(0xcfe0ff).lerp(_c.setHex(0x6a7aa8), 1 - day);
+  scene.backgroundIntensity = 0.08 + 0.92 * day; scene.environmentIntensity = 0.15 + 0.55 * day;
+  scene.fog.color.copy(FOG_NIGHT).lerp(FOG_DAY, day).lerp(FOG_DAWN, dawn * 0.5);
+  const night = 1 - day, glow = night > 0.35 ? 1 : 0;
+  anim.windows.forEach(m => { m.emissive.setHex(0xffc070); m.emissiveIntensity = 2.5 * glow; });
+  anim.warm.forEach(m => { m.emissiveIntensity = 1.2 + 5 * night; });
+  // səhər dumanı: 05:00–08:00 arası duman qalınlaşır (Blender renderindəki həcmli duman kimi)
+  const morning = clamp(1 - Math.abs(S.clock - 0.27) / 0.06, 0, 1);
+  scene.fog.density = 0.0032 + 0.012 * morning;
+}
+
+/* ---------- toxunma idarəetməsi ---------- */
+function setupInput() {
+  addEventListener('keydown', e => {
+    if (e.code === 'Tab') { e.preventDefault(); if (started) panOpen ? closePan() : openPan(); return; }
+    if (e.code === 'Escape') { if (panOpen) closePan(); return; }
+    if (paused || panOpen) return;
+    keys[e.code] = 1; axes();
+    if (e.code === 'KeyE' || e.code === 'Space') { if (!inp.use) { inp.use = true; useT = 0; } e.preventDefault(); }
+  });
+  addEventListener('keyup', e => { keys[e.code] = 0; axes(); if (e.code === 'KeyE' || e.code === 'Space') inp.use = false; });
+  canvas.addEventListener('mousedown', e => { if (TOUCH) return; Sfx.wake(); if (!started || paused || panOpen) return; if (!document.pointerLockElement) { lock(); return; } if (e.button === 0) { inp.use = true; useT = 0; } });
+  addEventListener('mouseup', () => { if (!TOUCH) inp.use = false; });
+  addEventListener('mousemove', e => { if (!started || paused || panOpen || TOUCH) return; if (document.pointerLockElement === canvas) look(clamp(e.movementX, -250, 250), clamp(e.movementY, -250, 250)); });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && started && !paused && !panOpen && !TOUCH) { release(); showMenu(); } });
+  // telefon: solda joystik, sağda baxış
+  const sk = { id: null, x: 0, y: 0 }, lk = { id: null, x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', e => {
+    if (!TOUCH) return; Sfx.wake(); if (paused || panOpen) return;
+    if (e.clientX < innerWidth * 0.42 && sk.id === null) { sk.id = e.pointerId; sk.x = e.clientX; sk.y = e.clientY; const s = $('stick'); s.hidden = false; s.style.left = sk.x + 'px'; s.style.top = sk.y + 'px'; s.firstElementChild.style.transform = ''; }
+    else if (lk.id === null) { lk.id = e.pointerId; lk.x = e.clientX; lk.y = e.clientY; }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId === sk.id) { let dx = e.clientX - sk.x, dy = e.clientY - sk.y; const l = Math.hypot(dx, dy), m = 55; if (l > m) { dx *= m / l; dy *= m / l; } inp.x = dx / m; inp.y = -dy / m; $('stick').firstElementChild.style.transform = `translate(${dx}px,${dy}px)`; }
+    if (e.pointerId === lk.id) { look((e.clientX - lk.x) * 1.5, (e.clientY - lk.y) * 1.5); lk.x = e.clientX; lk.y = e.clientY; }
+  });
+  const up = e => { if (e.pointerId === sk.id) { sk.id = null; inp.x = inp.y = 0; $('stick').hidden = true; } if (e.pointerId === lk.id) lk.id = null; };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  const ba = $('bAct');
+  ba.addEventListener('pointerdown', e => { e.preventDefault(); Sfx.wake(); inp.use = true; useT = 0; });
+  ba.addEventListener('pointerup', () => { inp.use = false; }); ba.addEventListener('pointercancel', () => { inp.use = false; }); ba.addEventListener('pointerleave', () => { inp.use = false; });
+  $('bTab').onclick = () => { Sfx.wake(); openPan(); };
+  $('bMenu').onclick = () => { release(); if (document.pointerLockElement) document.exitPointerLock(); showMenu(); };
+  $('pX').onclick = closePan;
+  $('pan').addEventListener('click', e => { if (e.target === $('pan')) closePan(); const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; renderPan(); } const a = e.target.closest('[data-a]'); if (a && !a.disabled) panAction(a.dataset.a); });
+}
+
+/* ---------- menyu ---------- */
+function showMenu() {
+  paused = true; $('menu').hidden = false; $('hud').hidden = true;
+  $('go').textContent = started ? 'Davam et' : (S && S.earned > 0 ? 'Fermaya qayıt' : 'Fermaya get');
+  $('snd').textContent = SV.snd ? 'Səs: açıq' : 'Səs: bağlı'; $('qual').textContent = HI ? 'Qrafika: yüksək' : 'Qrafika: sürətli';
+  $('stat').textContent = S && S.earned > 0 ? `Səviyyə ${S.lvl} · ${A.cowCount()} inək · ümumi qazanc ${money(S.earned)}₼` : '';
+  $('sens').value = SV.sens;
+}
+function setupMenu() {
+  $('go').onclick = () => { Sfx.wake(); $('menu').hidden = true; $('hud').hidden = false; paused = false; started = true; lock(); if (!S.tut) hint(TOUCH ? 'Otlaqdakı peyinə yaxınlaş, sağdakı düymə ilə yığ.' : 'Otlaqdakı peyinə yaxınlaş və E bas (və ya klik et).'); };
+  $('snd').onclick = () => { Sfx.set(!SV.snd); showMenu(); };
+  $('qual').onclick = () => { SV.q = HI ? 'lo' : 'hi'; saveSV(); save(); location.reload(); };
+  $('help').onclick = () => { const h = $('how'); h.hidden = !h.hidden; $('help').setAttribute('aria-expanded', String(!h.hidden)); };
+  $('sens').oninput = e => { SV.sens = +e.target.value; saveSV(); };
+  $('reset').onclick = () => {
+    $('dBody').innerHTML = '<h2>Fermanı sıfırdan başlayaq?</h2><p class="lead">Pul, inəklər, robotlar və tikililər silinəcək. Bunu geri qaytarmaq olmur.</p><button class="pri" id="rY">Bəli, sıfırla</button><button id="rN">Xeyr</button>';
+    $('dlg').hidden = false; $('rN').onclick = () => { $('dlg').hidden = true; };
+    $('rY').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) { /* bağlı */ } location.reload(); };
+  };
+}
+
+/* ---------- yaddaş ---------- */
+function save() { if (!S) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify({ n: Math.round(played), at: Date.now(), d: JSON.stringify(S) })); } catch (e) { /* dolu */ } }
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+window.TNTLeave = save;
+
+/* ---------- əsas dövrə ---------- */
+const timer = new Timer();
+let hudT = 0, saveT = 0, panT = 0, tutT = 0;
+function frame() {
+  timer.update(); const dt = clamp(timer.getDelta(), 0, 0.1);
+  if (S && !paused) { G.tick(dt); played += dt; }
+  if (S) {
+    move(dt);
+    camera.position.set(me.x, 1.68 + Math.sin(me.bob * 2) * 0.03, me.z);
+    camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
+    syncCows(dt); syncRobots(dt); syncPats(); syncPenProps(); syncMachines(dt); syncViewModel(dt);
+    if (anim.beltMat) anim.beltMat.map.offset.y -= dt * D.BELT_SPEED;
+    fx.update(dt); daylight(); events();
+    if (!paused && !panOpen) {
+      target = findTarget(); const pr = promptFor(target);
+      $('cross').classList.toggle('on', !!pr && !pr[2]);
+      if (pr) { $('prompt').hidden = false; $('promptT').textContent = pr[0]; $('bActT').textContent = pr[1]; $('bAct').classList.toggle('off', !!pr[2]); }
+      else { $('prompt').hidden = true; $('bActT').textContent = '—'; $('bAct').classList.add('off'); }
+      label(target);
+      if (inp.use) { useT -= dt; if (useT <= 0) { const did = act(target, useT < 0); useT = did && (target.kind === 'pat' || target.kind === 'hopper') ? 0.32 : 9; if (!did && target && target.kind !== 'pat') inp.use = false; } }
+    } else { $('lbl').innerHTML = ''; }
+    hudT -= dt; if (hudT <= 0) { hudT = 0.15; hud(); }
+    if (panOpen) { panT -= dt; if (panT <= 0) { panT = 1; renderPan(); } }
+    beltCashT -= dt; if (beltCashT <= 0) { beltCashT = 8; if (beltCash >= 1) { toast(`Konveyer və elektrik satışı: +${money(beltCash)}₼`); Sfx.coin(); } beltCash = 0; }
+    hintT -= dt; if (hintT <= 0) $('hint').classList.remove('on');
+    tutT -= dt; if (tutT <= 0 && started && !paused) { tutT = 25; tutor(); }
+    saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
+    if (G.ev.length === 0 && S.stats) buildBelts();
+  }
+  if (composer) composer.render(); else renderer.render(scene, camera);
+}
+function tutor() {
+  if (S.tut === 0) hint('Otlaqdakı peyinlərə yaxınlaş və yığ.');
+  else if (S.tut === 1) hint(S.barrow.length ? 'İndi peyini yarddakı Qəbul məntəqəsinə apar və sat.' : 'Peyin yığ, sonra Qəbul məntəqəsində sat.');
+  else if (S.tut === 2) hint('Yemliyi doldur: inəklər yemləndikcə peyin salır. Yemi planşetdən alırsan.');
+  else if (S.lvl >= 2 && !S.robots.length) hint('Planşetdə Tikinti: kürəkçi robot al, peyini özü toplasın.');
+  else if (S.lvl >= 3 && !S.b.sorter) hint('Paylayıcı tik və otlağa konveyer çək: toplama qutusu özü boşalsın.');
+  else if (D.FEED_KEYS.every(k => S.stock[k] < 5)) hint('Anbarda yem azdır. Planşetdə Mağaza bölməsindən al.');
+}
+
+/* ---------- başla ---------- */
+async function start() {
+  setupInput(); setupMenu();
+  try { await load(); } catch (e) { console.error(e); $('ldT').textContent = 'Fayllar yüklənmədi. İnterneti yoxlayıb səhifəni yeniləyin.'; return; }
+  setupProtos(); setupWorld();
+  const saved = readSave();
+  G = Sim.create(L, saved); S = G.S; A = G.act;
+  buildStatic(); buildPens(); buildMachines(); buildBelts(); setupViewModel(); fx.init();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { buildPensSigns(); });
+  me.x = L.spawn[0]; me.z = L.spawn[1]; me.yaw = 0;
+  if (saved && saved.seen) {
+    const away = (Date.now() - saved.seen) / 1000;
+    if (away > 90 && (S.robots.length || S.pens.some(p => p.conveyor))) {
+      const r = G.catchUp(away);
+      if (r.v > 0) { $('dBody').innerHTML = `<h2>Sən yoxkən</h2><p class="lead">Robotlar və konveyerlər ${Math.round(r.sec * 2 / 60)} dəqiqə işlədi: <b>+${money(r.v)}₼</b>.</p><button class="pri" id="dOk">Əla</button>`; $('dlg').hidden = false; $('dOk').onclick = () => { $('dlg').hidden = true; }; }
+    }
+  }
+  timer.connect && timer.connect(document);
+  renderer.setAnimationLoop(frame);
+  $('load').hidden = true;
+  showMenu();
+}
+function buildPensSigns() { refreshWorldSigns(); }
+function refreshWorldSigns() {
+  // şrift yüklənəndən sonra lövhələri yenidən çək
+  for (const k in ents.markers) if (ents.markers[k]) { scene.remove(ents.markers[k]); ents.markers[k] = null; }
+  buildMachines(); buildPens();
+  if (ents.sale) setFace(ents.sale, 'Sale_Sign', [['QƏBUL MƏNTƏQƏSİ', 50], [D.VAL.slice(1).map((v, i) => (i + 1) + '★ ' + v + '₼').join('   '), 30, '#7a4a10']], 1024, 300);
+}
+start();

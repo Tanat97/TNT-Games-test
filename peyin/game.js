@@ -16,56 +16,59 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=1';
+const V = '?v=2';
 const fmt = v => (Math.round(v * 10) / 10).toLocaleString('az').replace(/\u00a0/g, ' ');
 const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
 const stars = n => '★'.repeat(n);
 
 /* ---------- ayarlar və yaddaş ---------- */
 const SKEY = 'peyin-set', KEY = 'peyin-1';
-const SV = Object.assign({ snd: true, q: TOUCH ? 'lo' : 'hi', sens: 1 }, (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
+const SV = Object.assign({ snd: true, q: 'hi', sens: 1 }, (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })());
 const saveSV = () => { try { localStorage.setItem(SKEY, JSON.stringify(SV)); } catch (e) { /* bağlı */ } };
-const HI = SV.q === 'hi';
+const HI = SV.q === 'hi', SH = true;      // kölgə hər iki rejimdə var; yüksək rejimdə əlavə bloom və 2048 kölgə xəritəsi
+const PR_MAX = Math.min(devicePixelRatio || 1, HI ? 2 : 1.5);
+let pr = PR_MAX;
 let played = 0;
 function readSave() { try { const o = JSON.parse(localStorage.getItem(KEY)); if (!o || !o.d) return null; played = +o.n || 0; return JSON.parse(o.d); } catch (e) { return null; } }
 
 /* ---------- render ---------- */
 const canvas = $('cv');
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: HI, powerPreference: 'high-performance' }); }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { $('ldT').textContent = 'Bu cihazda 3D qrafika (WebGL) işləmir.'; throw e; }
-renderer.setPixelRatio(Math.min(devicePixelRatio, HI ? 1.5 : 1));
+renderer.setPixelRatio(pr);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = HI;
+renderer.shadowMap.enabled = SH;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 1500);
 scene.add(camera);
 const FOG_DAY = new THREE.Color(0xc9d6dc), FOG_NIGHT = new THREE.Color(0x0e1624), FOG_DAWN = new THREE.Color(0xe8c8a8);
-scene.fog = new THREE.FogExp2(FOG_DAY.clone(), 0.0032);
+scene.fog = new THREE.FogExp2(FOG_DAY.clone(), 0.0022);
 const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x5a5236, 0.75);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
 const SUN0 = new THREE.Vector3(0.76, 0.375, -0.532).normalize();     // Blender-dəki günəşlə eyni (render_farm.py)
-sun.castShadow = HI;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 140 });
-sun.shadow.bias = -0.0005;
+sun.castShadow = SH;
+sun.shadow.mapSize.set(HI ? 2048 : 1024, HI ? 2048 : 1024);
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 140 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 window.PF = { renderer, scene, camera };
 let composer = null;
 if (HI) {
-  composer = new EffectComposer(renderer);
+  const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { samples: 4, type: THREE.HalfFloatType });
+  composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.45, 0.4, 0.9));
   composer.addPass(new OutputPass());
 }
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
 });
 
 /* ---------- yükləmə ---------- */
@@ -88,7 +91,7 @@ async function load() {
 const P = {};
 function setupProtos() {
   for (const o of propsG.scene.children) { o.position.set(0, 0, 0); P[o.name] = o; }
-  propsG.scene.traverse(o => { if (o.isMesh) { o.castShadow = HI; o.receiveShadow = HI; } });
+  propsG.scene.traverse(o => { if (o.isMesh) { o.castShadow = SH; o.receiveShadow = SH; } });
 }
 const part = (root, n) => root.getObjectByName(n);
 function clone(name, tint) {
@@ -106,7 +109,7 @@ function makeInst(name, max, sub) {
     if (o !== node && SUB.test(o.name) && !(o.isMesh && o.parent && o.parent.name === o.name.replace(/_\d+$/, ''))) return;
     if (o.isMesh) {
       const m = new THREE.InstancedMesh(o.geometry, o.material, max);
-      m.count = 0; m.castShadow = HI; m.receiveShadow = HI; m.frustumCulled = false;
+      m.count = 0; m.castShadow = SH; m.receiveShadow = SH; m.frustumCulled = false;
       m.userData.local = tmp.copy(root.matrixWorld).invert().multiply(o.matrixWorld).clone();
       meshes.push(m); scene.add(m);
     }
@@ -152,13 +155,13 @@ function setupWorld() {
   W.traverse(o => {
     if (!o.isMesh) return;
     const nm = o.material && o.material.name;
-    if (/^(Ground|Lane|Yard|Road|Pad_|Path_|PenMud|GateMud)/.test(o.name)) { o.receiveShadow = HI; if (o.name !== 'Ground') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; } }
-    else if (!/Mountains/.test(o.name)) { o.castShadow = HI; o.receiveShadow = HI; }
+    if (/^(Ground|Lane|Yard|Road|Pad_|Path_|PenMud|GateMud)/.test(o.name)) { o.receiveShadow = SH; if (o.name !== 'Ground') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; } }
+    else if (!/Mountains/.test(o.name)) { o.castShadow = SH; o.receiveShadow = SH; }
     if (nm === 'M_Window') anim.windows.push(o.material);
     if (o.isInstancedMesh) {
       o.frustumCulled = false;
       const isTree = /Walnut|Poplar/.test(nm || '') || /Walnut|Poplar/.test(o.name) || /WalnutLeaf|PoplarLeaf|Bark/.test(nm || '');
-      if (nm === 'M_Tuft') { o.castShadow = false; anim.tuft = o; }
+      if (/^M_Tuft/.test(nm || '')) { o.castShadow = false; o.receiveShadow = SH; anim.tuft = o; }
       if (isTree || nm === 'M_Hay' || nm === 'M_Rock') {
         const r = nm === 'M_Hay' ? 1.0 : nm === 'M_Rock' ? 0.4 : 0.45;
         for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _m); _v.setFromMatrixPosition(_m); if (Math.abs(_v.x) < 80 && Math.abs(_v.z) < 80) colliders.circ.push({ x: _v.x, z: _v.z, r }); }
@@ -509,7 +512,7 @@ function move(dt) {
 /* ---------- əl arabası və kürək (görünən alətlər) ---------- */
 let vmBarrow, vmLoad, vmShovel;
 function setupViewModel() {
-  vmBarrow = clone('Barrow', '#b8402a'); vmBarrow.rotation.y = PI; vmBarrow.position.set(0, -1.12, -1.7);
+  vmBarrow = clone('Barrow'); vmBarrow.rotation.y = PI; vmBarrow.position.set(0, -1.25, -1.45);
   vmLoad = part(vmBarrow, 'Barrow_Load'); camera.add(vmBarrow);
   vmShovel = clone('Shovel'); vmShovel.position.set(0.5, -0.78, -0.62); vmShovel.rotation.set(-0.5, -0.25, -0.35); camera.add(vmShovel);
   [vmBarrow, vmShovel].forEach(o => o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } }));
@@ -518,7 +521,7 @@ function syncViewModel(dt) {
   const f = S.barrow.length / A.cap();
   vmLoad.visible = f > 0; vmLoad.scale.set(1, Math.max(0.05, f) * 1.4, 1);
   const b = Math.sin(me.bob) * 0.02, b2 = Math.abs(Math.cos(me.bob)) * 0.015;
-  vmBarrow.position.set(b, -1.12 + b2, -1.7);
+  vmBarrow.position.set(b, -1.25 + b2, -1.45);
   me.scoop = Math.max(0, me.scoop - dt * 3.2); const k = Math.sin(me.scoop * PI);
   vmShovel.position.set(0.5 - k * 0.25, -0.78 - k * 0.2 + b2, -0.62 - k * 0.3);
   vmShovel.rotation.set(-0.5 - k * 0.9, -0.25 + k * 0.3, -0.35 + k * 0.2);
@@ -758,7 +761,7 @@ function daylight() {
   anim.warm.forEach(m => { m.emissiveIntensity = 1.2 + 5 * night; });
   // səhər dumanı: 05:00–08:00 arası duman qalınlaşır (Blender renderindəki həcmli duman kimi)
   const morning = clamp(1 - Math.abs(S.clock - 0.27) / 0.06, 0, 1);
-  scene.fog.density = 0.0032 + 0.012 * morning;
+  scene.fog.density = 0.0022 + 0.007 * morning;
 }
 
 /* ---------- toxunma idarəetməsi ---------- */
@@ -827,8 +830,19 @@ window.TNTLeave = save;
 /* ---------- əsas dövrə ---------- */
 const timer = new Timer();
 let hudT = 0, saveT = 0, panT = 0, tutT = 0;
+let perfT = 0, perfN = 0, perfS = 0;
+function adapt(dt) {
+  // kəskinlik: telefon yavaşlayanda piksel sıxlığı azalır, rahat işləyəndə geri qalxır
+  perfS += dt; perfN++; perfT += dt; if (perfT < 2) return;
+  const avg = perfS / perfN; perfT = perfS = perfN = 0;
+  let np = pr;
+  if (avg > 1 / 38 && pr > 1) np = Math.max(1, pr - 0.25);
+  else if (avg < 1 / 57 && pr < PR_MAX) np = Math.min(PR_MAX, pr + 0.25);
+  if (np !== pr) { pr = np; renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); } }
+}
 function frame() {
   timer.update(); const dt = clamp(timer.getDelta(), 0, 0.1);
+  if (!paused && !document.hidden) adapt(dt);
   if (S && !paused) { G.tick(dt); played += dt; }
   if (S) {
     move(dt);

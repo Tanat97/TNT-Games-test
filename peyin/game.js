@@ -16,7 +16,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=2';
+const V = '?v=3';
 const fmt = v => (Math.round(v * 10) / 10).toLocaleString('az').replace(/\u00a0/g, ' ');
 const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
 const stars = n => '★'.repeat(n);
@@ -46,10 +46,22 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 1500);
 scene.add(camera);
+// alətlər (araba, kürək) ayrıca səhnədə çəkilir: dünya həndəsəsi heç vaxt onların içindən keçmir
+const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.02, 20);
+vmScene.add(vmCam);
+function fitFov() {
+  // portret ekranda üfüqi görüş bucağı çox daralmasın (hasar, inək ekranı doldurmasın)
+  const a = innerWidth / innerHeight, hf = 64 * PI / 180;
+  const v = a >= 1 ? 70 : clamp(2 * Math.atan(Math.tan(hf / 2) / a) * 180 / PI, 70, 88);
+  for (const c of [camera, vmCam]) { c.aspect = a; c.fov = v; c.updateProjectionMatrix(); }
+}
+fitFov();
 const FOG_DAY = new THREE.Color(0xc9d6dc), FOG_NIGHT = new THREE.Color(0x0e1624), FOG_DAWN = new THREE.Color(0xe8c8a8);
-scene.fog = new THREE.FogExp2(FOG_DAY.clone(), 0.0022);
+scene.fog = new THREE.FogExp2(FOG_DAY.clone(), 0.0011);
 const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x5a5236, 0.75);
 scene.add(hemi);
+const vmHemi = new THREE.HemisphereLight(0xcfe0ff, 0x5a5236, 0.75), vmSun = new THREE.DirectionalLight(0xffe2b8, 2.6);
+vmScene.add(vmHemi, vmSun, vmSun.target);
 const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
 const SUN0 = new THREE.Vector3(0.76, 0.375, -0.532).normalize();     // Blender-dəki günəşlə eyni (render_farm.py)
 sun.castShadow = SH;
@@ -57,17 +69,18 @@ sun.shadow.mapSize.set(HI ? 2048 : 1024, HI ? 2048 : 1024);
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 140 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
 scene.add(sun, sun.target);
-window.PF = { renderer, scene, camera };
+window.PF = { renderer, scene, camera, vmScene, vmCam };
 let composer = null;
 if (HI) {
   const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { samples: 4, type: THREE.HalfFloatType });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
+  const vp = new RenderPass(vmScene, vmCam); vp.clear = false; vp.clearDepth = true; composer.addPass(vp);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.45, 0.4, 0.9));
   composer.addPass(new OutputPass());
 }
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  fitFov();
   renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
 });
 
@@ -141,6 +154,42 @@ function setFace(obj, faceName, lines, w, h) {
 }
 
 /* ---------- dünya ---------- */
+// torpaq sahələri ayrıca düzbucaqlı deyil: otun içinə yumşaq, nizamsız kənarla qarışır (splat maska)
+function splatMud(ground, patches) {
+  if (!ground || !patches.length) return;
+  const N = 512, E = 80, px = 2 * E / N, a = new Float32Array(N * N), b = new Float32Array(N * N), bx = new THREE.Box3();
+  for (const o of patches) {
+    o.updateWorldMatrix(true, false); bx.setFromObject(o);
+    const i0 = Math.max(0, Math.floor((bx.min.x + E) / px)), i1 = Math.min(N - 1, Math.ceil((bx.max.x + E) / px));
+    const j0 = Math.max(0, Math.floor((bx.min.z + E) / px)), j1 = Math.min(N - 1, Math.ceil((bx.max.z + E) / px));
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) a[j * N + i] = 1;
+    o.visible = false;
+  }
+  const blur = (s, d, r, h) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let t = 0, n = 0; for (let k = -r; k <= r; k++) { const u = h ? x + k : y + k; if (u < 0 || u >= N) continue; t += h ? s[y * N + u] : s[u * N + x]; n++; } d[y * N + x] = t / n; } };
+  for (let p = 0; p < 2; p++) { blur(a, b, 4, true); blur(b, a, 4, false); }
+  const data = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) { const v = Math.round(a[k] * 255); data[k * 4] = data[k * 4 + 1] = data[k * 4 + 2] = v; data[k * 4 + 3] = 255; }
+  const mask = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  mask.magFilter = mask.minFilter = THREE.LinearFilter; mask.needsUpdate = true;
+  const pm = patches[0].material, mud = pm.map, mudN = pm.normalMap;
+  const gm = ground.material;
+  gm.onBeforeCompile = sh => {
+    sh.uniforms.uMask = { value: mask }; sh.uniforms.uMud = { value: mud }; sh.uniforms.uMudN = { value: mudN || mud };
+    sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vGW;\nuniform sampler2D uMask, uMud, uMudN;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  vec2 mUv = (vGW.xz + ${E.toFixed(1)}) / ${(2 * E).toFixed(1)};
+  float mk = texture2D(uMask, mUv).r;
+  float nz = texture2D(uMud, vGW.xz * 0.045).g + texture2D(uMud, vGW.xz * 0.19).r * 0.6;
+  mk = smoothstep(0.38, 0.62, mk + (nz - 0.55) * 0.42);
+  if (any(lessThan(mUv, vec2(0.0))) || any(greaterThan(mUv, vec2(1.0)))) mk = 0.0;
+  vec3 mudC = texture2D(uMud, vGW.xz / 3.0).rgb;
+  diffuseColor.rgb = mix(diffuseColor.rgb, mudC, mk);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.86, mk);');
+  };
+  gm.needsUpdate = true;
+}
+
 const anim = { windows: [], warm: [], belts: [], tuft: null };
 const colliders = { circ: [], box: [], seg: [], pc: [], pb: [] };
 function setupWorld() {
@@ -149,13 +198,15 @@ function setupWorld() {
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromEquirectangular(T.env).texture;
   scene.environmentIntensity = 0.7;
+  vmScene.environment = scene.environment;
   pm.dispose();
   const W = farmG.scene;
+  let ground = null; const patches = [];
   W.children.filter(o => /^P_/.test(o.name)).forEach(o => W.remove(o));     // Blender prototipləri (instancing mənbəyi)
   W.traverse(o => {
     if (!o.isMesh) return;
     const nm = o.material && o.material.name;
-    if (/^(Ground|Lane|Yard|Road|Pad_|Path_|PenMud|GateMud)/.test(o.name)) { o.receiveShadow = SH; if (o.name !== 'Ground') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -1; } }
+    if (/^(Ground|Lane|Yard|Road|Pad_|Path_|PenMud|GateMud)/.test(o.name)) { o.receiveShadow = SH; if (o.name === 'Ground') ground = o; else patches.push(o); }
     else if (!/Mountains/.test(o.name)) { o.castShadow = SH; o.receiveShadow = SH; }
     if (nm === 'M_Window') anim.windows.push(o.material);
     if (o.isInstancedMesh) {
@@ -167,7 +218,8 @@ function setupWorld() {
         for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _m); _v.setFromMatrixPosition(_m); if (Math.abs(_v.x) < 80 && Math.abs(_v.z) < 80) colliders.circ.push({ x: _v.x, z: _v.z, r }); }
       }
     }
-  });
+  });  splatMud(ground, patches);
+
   scene.add(W);
   const box = (c, w, d) => colliders.box.push({ x0: c[0] - w / 2, x1: c[0] + w / 2, z0: c[1] - d / 2, z1: c[1] + d / 2 });
   box(L.barn, 12.3, 9.3); box(L.house, 10.2, 7.2); box([L.house[0], L.house[1] + 4.2], 10.2, 1.4);
@@ -194,7 +246,7 @@ function buildStatic() {
   beltFrame = makeInst('Belt', 260, 'Belt'); beltSurf = makeInst('Belt', 260, 'Belt_Surf');
   const bm = beltSurf.meshes[0] && beltSurf.meshes[0].material;
   if (bm && bm.map) { bm.map.wrapS = bm.map.wrapT = THREE.RepeatWrapping; anim.beltMat = bm; }
-  for (const m of patInst.concat([itemInst])) m.meshes.forEach(x => { x.castShadow = false; });
+  for (const m of patInst.concat([itemInst])) m.meshes.forEach(x => { x.castShadow = SH; x.receiveShadow = SH; });
 }
 
 /* otlaqlar: hasar, yemlik, suluq, toplama qutusu, satılıq lövhəsi */
@@ -481,7 +533,7 @@ function release() { for (const k in keys) keys[k] = 0; inp.x = inp.y = inp.run 
 const lock = () => { if (TOUCH) return; try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* olmur */ } };
 
 function collide(nx, nz) {
-  const R = 0.35;
+  const R = 0.45;
   for (const c of colliders.circ.concat(colliders.pc)) { const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), m = c.r + R; if (d < m && d > 1e-4) { nx = c.x + dx / d * m; nz = c.z + dz / d * m; } }
   for (const e of ents.cows.values()) { const dx = nx - e.px, dz = nz - e.pz, d = Math.hypot(dx, dz), m = 0.75 + R; if (d < m && d > 1e-4) { nx = e.px + dx / d * m; nz = e.pz + dz / d * m; } }
   for (const b of colliders.box.concat(colliders.pb)) {
@@ -492,7 +544,7 @@ function collide(nx, nz) {
   }
   for (const [x1, z1, x2, z2] of colliders.seg) {
     const sx = x2 - x1, sz = z2 - z1, l2 = sx * sx + sz * sz, t = clamp(((nx - x1) * sx + (nz - z1) * sz) / l2, 0, 1), px = x1 + sx * t, pz = z1 + sz * t, dx = nx - px, dz = nz - pz, d = Math.hypot(dx, dz);
-    if (d < 0.32 && d > 1e-4) { nx = px + dx / d * 0.32; nz = pz + dz / d * 0.32; }
+    if (d < 0.6 && d > 1e-4) { nx = px + dx / d * 0.6; nz = pz + dz / d * 0.6; }
   }
   return [clamp(nx, -75, 75), clamp(nz, -75, 75)];
 }
@@ -513,8 +565,8 @@ function move(dt) {
 let vmBarrow, vmLoad, vmShovel;
 function setupViewModel() {
   vmBarrow = clone('Barrow'); vmBarrow.rotation.y = PI; vmBarrow.position.set(0, -1.25, -1.45);
-  vmLoad = part(vmBarrow, 'Barrow_Load'); camera.add(vmBarrow);
-  vmShovel = clone('Shovel'); vmShovel.position.set(0.5, -0.78, -0.62); vmShovel.rotation.set(-0.5, -0.25, -0.35); camera.add(vmShovel);
+  vmLoad = part(vmBarrow, 'Barrow_Load'); vmCam.add(vmBarrow);
+  vmShovel = clone('Shovel'); vmShovel.position.set(0.5, -0.78, -0.62); vmShovel.rotation.set(-0.5, -0.25, -0.35); vmCam.add(vmShovel);
   [vmBarrow, vmShovel].forEach(o => o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } }));
 }
 function syncViewModel(dt) {
@@ -755,13 +807,15 @@ function daylight() {
   sun.intensity = 2.6 * day; sun.color.setHex(0xffe2b8).lerp(_c.setHex(0xff9a5a), dawn * 0.7);
   hemi.intensity = 0.18 + 0.6 * day; hemi.color.setHex(0xcfe0ff).lerp(_c.setHex(0x6a7aa8), 1 - day);
   scene.backgroundIntensity = 0.08 + 0.92 * day; scene.environmentIntensity = 0.15 + 0.55 * day;
+  vmSun.position.copy(sun.position); vmSun.target.position.copy(sun.target.position); vmSun.intensity = sun.intensity; vmSun.color.copy(sun.color);
+  vmHemi.intensity = hemi.intensity; vmHemi.color.copy(hemi.color); vmScene.environmentIntensity = scene.environmentIntensity;
   scene.fog.color.copy(FOG_NIGHT).lerp(FOG_DAY, day).lerp(FOG_DAWN, dawn * 0.5);
   const night = 1 - day, glow = night > 0.35 ? 1 : 0;
   anim.windows.forEach(m => { m.emissive.setHex(0xffc070); m.emissiveIntensity = 2.5 * glow; });
   anim.warm.forEach(m => { m.emissiveIntensity = 1.2 + 5 * night; });
   // səhər dumanı: 05:00–08:00 arası duman qalınlaşır (Blender renderindəki həcmli duman kimi)
   const morning = clamp(1 - Math.abs(S.clock - 0.27) / 0.06, 0, 1);
-  scene.fog.density = 0.0022 + 0.007 * morning;
+  scene.fog.density = 0.0011 + 0.0026 * morning;
 }
 
 /* ---------- toxunma idarəetməsi ---------- */
@@ -848,6 +902,7 @@ function frame() {
     move(dt);
     camera.position.set(me.x, 1.68 + Math.sin(me.bob * 2) * 0.03, me.z);
     camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
+    vmCam.position.copy(camera.position); vmCam.quaternion.copy(camera.quaternion);
     syncCows(dt); syncRobots(dt); syncPats(); syncPenProps(); syncMachines(dt); syncViewModel(dt);
     if (anim.beltMat) anim.beltMat.map.offset.y -= dt * D.BELT_SPEED;
     fx.update(dt); daylight(); events();
@@ -867,7 +922,8 @@ function frame() {
     saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
     if (G.ev.length === 0 && S.stats) buildBelts();
   }
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (composer) composer.render();
+  else { renderer.render(scene, camera); renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true; }
 }
 function tutor() {
   if (S.tut === 0) hint('Otlaqdakı peyinlərə yaxınlaş və yığ.');

@@ -97,17 +97,31 @@ export function create(L, saved) {
   me.gain = gain;
 
   /* ---------- inəklər ---------- */
+  // inəklər bir-birinin içinə girməsin: yaxın olanları yana itələ (yeyən inək yerində qalır)
+  function separate(cows) {
+    for (let i = 0; i < cows.length; i++) for (let j = i + 1; j < cows.length; j++) {
+      const a = cows[i], b = cows[j]; let dx = b.x - a.x, dz = b.z - a.z; if (Math.hypot(dx, dz) < 1e-3) { dx = 0.01 * ((j % 3) - 1 || 1); dz = 0.007; } const d = Math.hypot(dx, dz);
+      // uzunsov bədən: baş-quyruq istiqamətində daha uzaq dur
+      const ax = Math.abs(dx * Math.sin(a.h) + dz * Math.cos(a.h)) / d, min = 1.15 + 0.8 * ax;
+      if (d >= min) continue;
+      const push = (min - d), ux = dx / d, uz = dz / d, pr = q => q.st === 'eat' ? 3 : q.st === 'toTrough' ? 2 : 1, pa = pr(a), pb = pr(b), wa = pa > pb ? 0 : pa < pb ? 1 : 0.5, wb = 1 - wa;
+      a.x -= ux * push * wa; a.z -= uz * push * wa; b.x += ux * push * wb; b.z += uz * push * wb;
+    }
+  }
   function cowTick(c, p, dt) {
     const P = L.pens[p], pen = S.pens[p], hw = P.w / 2 - 1.1, hd = P.d / 2 - 1.1;
     c.next -= dt; c.mood = Math.max(0, c.mood - dt); c.moo -= dt;
-    const trough = [P.trough[0] + rnd(-0.6, 0.6) * 0, P.trough[1] + 0.95];
+    const trough = [P.trough[0], P.trough[1] + 1.45];      // baş yemliyin üstündə, içində deyil
     if (c.st === 'eat') { c.eat -= dt; if (c.eat <= 0) { c.st = 'idle'; c.wait = rnd(1, 4); } return; }
     if (!c.fed && c.next < 12 && pen.trough > 0 && c.st !== 'toTrough') {
-      c.st = 'toTrough'; c.tx = P.trough[0] + rnd(-0.8, 0.8); c.tz = trough[1] + rnd(0, 0.3);
+      // yemlikdə iki yer var: tutulubsa, inək bir az gözləyir
+      const slot = [-0.62, 0.62].find(o => !pen.cows.some(q => q !== c && (q.st === 'eat' || q.st === 'toTrough') && Math.abs(q.tx - (P.trough[0] + o)) < 0.3));
+      if (slot !== undefined) { c.st = 'toTrough'; c.tx = P.trough[0] + slot; c.tz = trough[1]; c.tt = 0; }
     }
+    if (c.st === 'toTrough' && (c.tt = (c.tt || 0) + dt) > 25) { c.st = 'idle'; c.wait = rnd(1, 3); }     // ilişib qalmasın
     if (c.st === 'toTrough' || c.st === 'walk') {
       const dx = c.tx - c.x, dz = c.tz - c.z, l = Math.hypot(dx, dz), sp = (c.st === 'toTrough' ? 0.9 : 0.55) * dt;
-      if (l < 0.25) {
+      if (l < (c.st === 'toTrough' ? 0.45 : 0.25)) {
         if (c.st === 'toTrough') {
           if (pen.trough > 0) { pen.trough = Math.max(0, pen.trough - 1); c.fed = true; c.ft = pen.feed; c.st = 'eat'; c.eat = 5; c.h = Math.PI; emit('eat', { id: c.id }); }
           else { c.st = 'idle'; c.wait = 2; }
@@ -119,7 +133,10 @@ export function create(L, saved) {
       }
     } else if (c.st === 'idle') {
       c.wait -= dt;
-      if (c.wait <= 0) { c.st = 'walk'; c.tx = P.c[0] + rnd(-hw, hw); c.tz = P.c[1] + rnd(-hd, hd); }
+      if (c.wait <= 0) {
+        c.st = 'walk'; c.tx = P.c[0] + rnd(-hw, hw); c.tz = P.c[1] + rnd(-hd, hd);
+        if (Math.abs(c.tx - P.trough[0]) < 1.8 && c.tz < P.trough[1] + 1.8) c.tz = P.trough[1] + 1.9 + rnd(0, 2);   // yemliyin içinə girmə
+      }
     }
     c.x = Math.max(P.c[0] - hw - 0.4, Math.min(P.c[0] + hw + 0.4, c.x));
     c.z = Math.max(P.c[1] - hd - 0.6, Math.min(P.c[1] + hd + 0.4, c.z));
@@ -247,6 +264,12 @@ export function create(L, saved) {
       pen.fert = Math.max(0, pen.fert - dt);
       if (pen.autofeed && pen.trough < 3) refill(p, true);
       pen.cows.forEach(c => cowTick(c, p, dt));
+      separate(pen.cows);
+      const P = L.pens[p];
+      for (const c of pen.cows) {          // yemlik maneədir: gövdə onun içində dayanmır
+        const dx = c.x - P.trough[0], dz = c.z - P.trough[1];
+        if (Math.abs(dx) < 1.5 && Math.abs(dz) < 0.95) { if (c.st !== 'toTrough' && Math.abs(dx) / 1.5 > Math.abs(dz) / 0.95) c.x = P.trough[0] + Math.sign(dx) * 1.5; else c.z = P.trough[1] + (dz < 0 && c.st !== 'toTrough' ? -0.95 : 0.95); }
+      }
     });
     for (const q of S.pats) q.t += dt;
     for (const r of S.robots) { r.moving = 0; robotTick(r, dt); }

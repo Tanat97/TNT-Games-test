@@ -88,7 +88,7 @@ body.touch #how .kb{display:none}body:not(.touch) #how .tc{display:none}
 #online h3{font-size:15px;margin-bottom:2px;color:#3f2a14}
 #online input{flex:1.4;min-width:0;margin-top:8px;padding:11px 12px;border-radius:12px;border:2px solid #d8caa8;background:#fff;font:700 16px Rubik,Arial,sans-serif;text-transform:uppercase;letter-spacing:2px;color:#2a2214}
 #roomBox p{margin-top:6px;font-size:14px}#codeBig{font-size:24px;letter-spacing:3px;color:#3f7d3a;margin-left:6px}
-#seats{list-style:none;margin:6px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#seats{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #seats li{display:flex;align-items:center;gap:7px;background:#fff;border-radius:10px;padding:7px 9px;font-size:13px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #seats li.e{color:#a89a7c;font-weight:500}#seats li i{width:10px;height:10px;border-radius:50%;flex:none}
 #rStat{font-size:13px;color:#3f7d3a;margin-top:6px;min-height:1em}#rStat.err{color:#b0402a}

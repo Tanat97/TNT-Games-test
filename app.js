@@ -396,18 +396,18 @@ function cover(id) {
       <path d="M0 120l60-52 40 30 70-70 60 56 50-40 70 64 50-24v120H0z" fill="#9ab4b8"/><path d="M140 52l30-24 22 22-18 4-12-6-10 10z M268 64l22-16 18 16-14 2z" fill="#fff"/>
       <path d="M0 150q100-40 200-14t200-10v149H0z" fill="#6fae3c"/><path d="M0 190q120-24 220-6t180-4v95H0z" fill="#5a9a2e"/>
       <g stroke="${I}" stroke-width="5" stroke-linecap="round"><path d="M14 132v58M64 128v58M114 128v58M164 132v58"/><path d="M8 146h162M8 170h162" stroke="#a37a4a" stroke-width="8"/></g>
-      <g stroke="${I}" stroke-width="5" stroke-linejoin="round">
+      <g transform="translate(-30 -26) scale(.92)" stroke="${I}" stroke-width="5" stroke-linejoin="round">
         <path d="M238 104q4-26 44-26h58q30 0 34 26l4 46q0 12-12 12H244q-12 0-12-12z" fill="#fbf7ee"/>
         <path d="M262 92q16-8 24 8-10 14-26 4z M314 84q22-4 28 12-12 18-30 6z M248 132q16-6 22 10-14 12-24 2z M336 128q14-4 20 8-6 12-20 4z" fill="${I}" stroke="none"/>
         <path d="M244 158v52M268 160v52M330 160v52M354 158v52" stroke="${I}" stroke-width="13" stroke-linecap="round"/><path d="M244 158v46M268 160v46M330 160v46M354 158v46" stroke="#fbf7ee" stroke-width="7" stroke-linecap="round"/>
         <path d="M374 98q28-6 30 18l-2 34q-2 12-14 12h-14q-12 0-12-12z" fill="#fbf7ee"/><ellipse cx="392" cy="152" rx="18" ry="13" fill="#f0a6a2"/><circle cx="386" cy="150" r="2.5" fill="${I}"/><circle cx="398" cy="150" r="2.5" fill="${I}"/><circle cx="380" cy="118" r="4" fill="${I}" stroke="none"/>
         <path d="M368 94l-8-14M398 92l8-14" stroke="#e8dcc0" stroke-width="7" stroke-linecap="round"/><path d="M238 108q-16 10-12 40" fill="none" stroke-width="4"/><ellipse cx="306" cy="168" rx="14" ry="9" fill="#f0a6a2"/>
       </g>
-      ${pat(118, 224, 1.25)}${pat(196, 246, 0.9)}${pat(70, 252, 0.8)}
-      <g font-family="Rubik,Arial,sans-serif" font-weight="900" font-size="24" fill="#ffcf2a" stroke="${I}" stroke-width="4" paint-order="stroke"><text x="88" y="190">★★★</text></g>
-      ${fly(104, 172, 20)}${fly(140, 184, -15)}${fly(196, 210, 10)}
-      <g stroke="${I}" stroke-width="5" stroke-linejoin="round"><path d="M210 236l70-4-8 30h-52z" fill="#c8402a"/><path d="M214 234q34-22 62-2" fill="#7a5030"/><circle cx="276" cy="262" r="11" fill="#2a2a2a"/><path d="M212 240l-34 20" stroke-width="7" stroke-linecap="round"/></g>
-      <g stroke="${I}" stroke-width="5" stroke-linecap="round"><path d="M174 120l-28 96" stroke="#a37a4a" stroke-width="8"/><path d="M132 210l26 10-8 24-24-10z" fill="#c8ccd2" stroke-linejoin="round"/></g></svg>`;
+      ${pat(150, 178, 1.15)}${pat(215, 192, 0.85)}${pat(96, 196, 0.75)}
+      <g font-family="Rubik,Arial,sans-serif" font-weight="900" font-size="24" fill="#ffcf2a" stroke="${I}" stroke-width="4" paint-order="stroke"><text x="114" y="148">★★★</text></g>
+      ${fly(132, 128, 20)}${fly(178, 140, -15)}${fly(226, 166, 10)}
+      <g transform="translate(-170 -40)" stroke="${I}" stroke-width="5" stroke-linejoin="round"><path d="M210 236l70-4-8 30h-52z" fill="#c8402a"/><path d="M214 234q34-22 62-2" fill="#7a5030"/><circle cx="276" cy="262" r="11" fill="#2a2a2a"/><path d="M212 240l-34 20" stroke-width="7" stroke-linecap="round"/></g>
+      <g transform="translate(-60 -40)" stroke="${I}" stroke-width="5" stroke-linecap="round"><path d="M174 120l-28 96" stroke="#a37a4a" stroke-width="8"/><path d="M132 210l26 10-8 24-24-10z" fill="#c8ccd2" stroke-linejoin="round"/></g></svg>`;
   }
   if (id === 'yaris') {
     /* Bakı Yarışı: qürub, üç alov qülləsi, dəniz və Bulvarda qaçan qırmızı maşın */

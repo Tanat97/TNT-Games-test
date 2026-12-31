@@ -991,6 +991,7 @@ Object.assign(N.hooks, {
     roomUI();
   },
   room: fresh => {
+    if (fresh) { try { if (window.TNT && TNT.room) TNT.room('#' + N.code, true); } catch (e) { /* ayrıca */ } }      // platformanın Dəvət et düyməsi bu kodu göndərir
     if (fresh && !N.host) { backHome(); myBar = []; N.ask({ q: 'full' }); }
     roomUI(); if (fresh) roomStat(N.host ? 'Otaq hazırdır. Linki və ya kodu dostlarına göndər. Səsli söhbət otaqda özü açılır.' : 'Dostunun fermasına qoşuldun. Səsli söhbət özü açılır.');
   },

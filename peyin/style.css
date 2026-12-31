@@ -83,3 +83,28 @@ body.touch #how .kb{display:none}body:not(.touch) #how .tc{display:none}
 #load b{font-size:30px;font-weight:900}#load div{width:220px;height:8px;border-radius:4px;background:#4a3f2a;overflow:hidden}#load i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}#load span{font-size:14px;color:var(--dim);text-align:center;max-width:80vw}
 @media (max-height:500px){#top>div{padding:3px 9px}#money b{font-size:20px}#res{top:calc(var(--st) + 52px)}#nav button{height:48px;min-width:50px}#bAct{width:84px;height:84px}}
 @media (max-width:520px){#lvlBox{min-width:80px}#clock{display:none!important}}
+/* onlayn otaq */
+#online{margin-top:14px;padding-top:12px;border-top:1px solid #e0d3b4}
+#online h3{font-size:15px;margin-bottom:2px;color:#3f2a14}
+#online input{flex:1.4;min-width:0;margin-top:8px;padding:11px 12px;border-radius:12px;border:2px solid #d8caa8;background:#fff;font:700 16px Rubik,Arial,sans-serif;text-transform:uppercase;letter-spacing:2px;color:#2a2214}
+#roomBox p{margin-top:6px;font-size:14px}#codeBig{font-size:24px;letter-spacing:3px;color:#3f7d3a;margin-left:6px}
+#seats{list-style:none;margin:6px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#seats li{display:flex;align-items:center;gap:7px;background:#fff;border-radius:10px;padding:7px 9px;font-size:13px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#seats li.e{color:#a89a7c;font-weight:500}#seats li i{width:10px;height:10px;border-radius:50%;flex:none}
+#rStat{font-size:13px;color:#3f7d3a;margin-top:6px;min-height:1em}#rStat.err{color:#b0402a}
+#online .note{font-size:12px;color:#7a6a4c;margin-top:4px}
+/* yatay telefon: HUD sıx, düymə və joystik barmaq altında, planşet və menyu ekrana sığır */
+@media (orientation:landscape) and (max-height:520px){
+  #top{gap:5px}#top>div{padding:2px 9px;border-radius:10px}#money b{font-size:18px}#lvlBox{font-size:12px}
+  #res{left:auto;top:calc(var(--st) + 8px);left:calc(var(--sl) + 300px)}#res span{padding:3px 8px;font-size:13px}
+  #nav button{height:44px;min-width:48px;font-size:10px}#nav button svg{font-size:19px}
+  #tpad{right:calc(var(--sr) + 22px);bottom:calc(var(--sb) + 22px)}#bAct{width:88px;height:88px;font-size:14px}
+  #prompt{top:calc(50% + 22px);font-size:13px;padding:4px 10px}
+  body.touch #hint{top:calc(var(--st) + 58px);max-width:52vw;font-size:13px;padding:6px 12px}
+  #toasts{top:calc(var(--st) + 56px)}#toasts div{font-size:13px;padding:6px 12px}
+  .tab{height:100%;border-width:6px;border-radius:16px}.tab header{padding:5px}
+  .ov{align-items:flex-start;overflow-y:auto}.card{padding:14px 16px}.card h1{font-size:30px}.card .lead{font-size:13px}
+  #menu .card{width:min(720px,100%);display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:start}
+  #menu .card>*{grid-column:1}#menu .card>#online{grid-column:2;grid-row:1 / span 9;margin-top:0;border-top:0;padding-top:0}
+}
+@media (orientation:landscape) and (max-height:520px) and (max-width:700px){#res{left:calc(var(--sl) + 10px);top:calc(var(--st) + 46px)}}

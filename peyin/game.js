@@ -16,7 +16,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=3';
+const V = '?v=4';
 const fmt = v => (Math.round(v * 10) / 10).toLocaleString('az').replace(/\u00a0/g, ' ');
 const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
 const stars = n => '★'.repeat(n);
@@ -56,7 +56,7 @@ function fitFov() {
   for (const c of [camera, vmCam]) { c.aspect = a; c.fov = v; c.updateProjectionMatrix(); }
 }
 fitFov();
-const FOG_DAY = new THREE.Color(0xc9d6dc), FOG_NIGHT = new THREE.Color(0x0e1624), FOG_DAWN = new THREE.Color(0xe8c8a8);
+const FOG_DAY = new THREE.Color(0xc9d6dc), FOG_NIGHT = new THREE.Color(0x2a3850), FOG_DAWN = new THREE.Color(0xe8c8a8);
 scene.fog = new THREE.FogExp2(FOG_DAY.clone(), 0.0011);
 const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x5a5236, 0.75);
 scene.add(hemi);
@@ -141,12 +141,15 @@ const mat4 = (x, y, z, ry, sx = 1, sy = sx, sz = sx) => { _e.set(0, ry, 0); _q.s
 
 /* ---------- mətnli lövhələr (canvas tekstura) ---------- */
 function signTex(lines, w = 512, h = 192, bg = '#f2ead8') {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  // 2x çözünürlük: yaxından da kəskin oxunsun
+  const k = 2, c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k);
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
   g.strokeStyle = '#5a4020'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   lines.forEach(([t, size, col], i) => { g.fillStyle = col || '#3a2810'; g.font = `900 ${size}px Rubik, Arial, sans-serif`; g.fillText(t, w / 2, h * (i + 0.5) / lines.length + (lines.length === 1 ? 0 : 4)); });
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; return tx;
+  // Blender lövhələrinin UV-si glTF qaydasındadır (V aşağıdan yuxarı deyil): kətan çevrilmədən yüklənir, yoxsa yazı tərs çıxır
+  const tx = new THREE.CanvasTexture(c); tx.flipY = false; tx.colorSpace = THREE.SRGBColorSpace;
+  tx.anisotropy = renderer && renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 4; return tx;
 }
 function setFace(obj, faceName, lines, w, h) {
   const f = part(obj, faceName); if (!f) return;
@@ -228,6 +231,113 @@ function setupWorld() {
 
 /* ---------- oyun vəziyyəti ---------- */
 let G, S, A;          // Sim, state, actions
+
+/* ---------- onlayn: 4 nəfərədək bir fermada ----------
+   Fermanı otağı quran hesablayır (sim.js) və hər 0,3 saniyədə hamıya göndərir. Qonaq öz fermerini idarə edir,
+   arabası özünə məxsusdur; yığmaq, satmaq, almaq kimi əməlləri əvvəl öz nüsxəsində göstərir, sonra otaq sahibinə
+   göndərir. Səsli söhbəti platforma bu otağın adı ilə özü açır (tnt.js, voice.js). */
+const N = window.PNet || { on: false, host: false, seats: [], hooks: {} };
+const guest = () => N.on && !N.host;
+let own = null, RG = null, myBar = [], hostBars = {}, Aguest = null, snapT = 0, stT = 0, wKey = '', wT = 0;
+const gone = new Map();      // qonağın indicə yığdığı peyinlər: köhnə snapshot onları geri qaytarmasın
+const BAR_F = new Set(['collect', 'sell', 'toHopper', 'fromHopper']);
+const OK_F = new Set(['collect', 'sell', 'toHopper', 'fromHopper', 'fill', 'pet', 'setFeed', 'buyFeed', 'buyCow', 'sellCow', 'buyPen', 'buyPenItem', 'buyRobot', 'build', 'upgrade', 'setRoute', 'spread', 'sellBags']);
+const SEATC = ['#2f8fd8', '#e0553a', '#3ab86a', '#d9a520'];
+const packS = () => JSON.stringify(S, (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : k === 'barrow' ? [] : v);
+const okArg = v => typeof v === 'number' ? isFinite(v) : typeof v === 'string' ? v.length < 30 : typeof v === 'boolean' ? true : Array.isArray(v) && v.length <= 60 && v.every(x => typeof x === 'number' && isFinite(x));
+function hostRun(i, f, a) {
+  if (!OK_F.has(f) || !Array.isArray(a) || a.length > 3 || !a.every(okArg)) return;
+  const bar = BAR_F.has(f); let keep = null;
+  if (bar) { keep = S.barrow; S.barrow = hostBars[i] || (hostBars[i] = []); }
+  try { A[f](...a); } catch (e) { console.warn('qonaq əməli', f, e); }
+  if (bar) { hostBars[i] = S.barrow; S.barrow = keep; N.to(i, { k: 'bar', b: hostBars[i] }); }
+  save();
+}
+function guestActs() {
+  const P = {};
+  for (const f of Object.keys(own.A)) P[f] = (...a) => {
+    if (!RG) return false;
+    RG.S.barrow = myBar; let r = false;
+    try { r = RG.act[f](...a); } catch (e) { r = false; }
+    myBar = RG.S.barrow; S.barrow = myBar;
+    if (OK_F.has(f) && r) { N.ask({ q: 'a', f, a }); if (f === 'collect') a[0].forEach(id => gone.set(id, Date.now())); }
+    return r;
+  };
+  return P;
+}
+function takeSnap(js) {
+  let s; try { s = JSON.parse(js); } catch (e) { return; }
+  if (!s || !Array.isArray(s.pens) || !s.stock) return;
+  const t = RG ? RG.S.t : null;
+  const now = Date.now(); for (const [id, t] of gone) if (now - t > 2500) gone.delete(id);
+  if (gone.size && Array.isArray(s.pats)) s.pats = s.pats.filter(q => !gone.has(q.id));
+  s.barrow = myBar; RG = Sim.create(L, s);
+  if (G !== RG) { const keep = G && G !== own.G ? G.ev : []; RG.ev.push(...keep); }
+  const first = G === own.G; G = RG; S = RG.S; A = Aguest || (Aguest = guestActs());
+  if (first) resetEnts();
+  if (t != null && Math.abs(S.t - t) < 2) S.t = t;      // heyvan animasiyası sıçramasın
+}
+function worldKey() { return S.pens.map(p => [p.own, p.conveyor, p.big, p.grow, p.autofeed].map(Number).join('')).join('|') + JSON.stringify(S.b) + (S.robo2 ? 1 : 0); }
+function resetEnts() {
+  for (const e of ents.cows.values()) scene.remove(e.o); ents.cows.clear();
+  for (const e of ents.robots.values()) scene.remove(e.o); ents.robots.clear();
+  beltKey = ''; refreshWorld(); wKey = worldKey();
+}
+function backHome() {
+  myBar = []; RG = null; Aguest = null; hostBars = {};
+  if (own && S !== own.S) { G = own.G; S = own.S; A = own.A; resetEnts(); }
+  for (const i of [...remotes.keys()]) dropRemote(i);
+}
+/* digər oyunçular: sadə fermer fiquru, əlində araba, başının üstündə adı */
+const remotes = new Map();
+function nameTag(t, col) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(20,16,8,.7)'; g.beginPath(); g.roundRect(4, 8, 248, 48, 18); g.fill();
+  g.fillStyle = col; g.beginPath(); g.arc(30, 32, 9, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = '700 28px Rubik, Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText(t.slice(0, 14), 48, 33);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); sp.scale.set(1.6, 0.4, 1); sp.renderOrder = 5; return sp;
+}
+function remote(i) {
+  let r = remotes.get(i); if (r) return r;
+  const col = SEATC[i] || '#888', o = new THREE.Group();
+  const cloth = new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }), skin = new THREE.MeshStandardMaterial({ color: 0xd9a37a, roughness: 0.7 });
+  const denim = new THREE.MeshStandardMaterial({ color: 0x3a4a6a, roughness: 0.9 }), straw = new THREE.MeshStandardMaterial({ color: 0xd8b860, roughness: 0.85 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.55, 4, 12), cloth); body.position.y = 1.1;
+  const legs = [-0.12, 0.12].map(x => { const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.55, 3, 8), denim); l.position.set(x, 0.42, 0); return l; });
+  const arms = [-0.33, 0.33].map(x => { const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.45, 3, 8), cloth); a.position.set(x, 1.05, -0.22); a.rotation.x = -1.1; return a; });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), skin); head.position.y = 1.62;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.03, 20), straw); brim.position.y = 1.74;
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.16, 16), straw); crown.position.y = 1.83;
+  o.add(body, ...legs, ...arms, head, brim, crown);
+  o.traverse(m => { if (m.isMesh) { m.castShadow = SH; m.receiveShadow = SH; } });
+  const bw = clone('Barrow'); bw.rotation.y = PI; bw.position.set(0, 0, -1.0); o.add(bw);
+  const bl = part(bw, 'Barrow_Load');
+  const seat = N.seats[i]; const tag = nameTag(seat ? seat.name : 'Oyunçu', col); tag.position.y = 2.25; o.add(tag);
+  scene.add(o);
+  r = { o, legs, bl, tag, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, n: 0, seen: 0, ph: 0, name: seat ? seat.name : '' };
+  remotes.set(i, r); return r;
+}
+function dropRemote(i) { const r = remotes.get(i); if (r) { scene.remove(r.o); remotes.delete(i); } }
+function syncRemotes(dt) {
+  for (const [i, r] of remotes) {
+    if (!N.on || !N.seats[i] || i === N.me) { dropRemote(i); continue; }
+    if (N.seats[i].name !== r.name) { r.o.remove(r.tag); r.tag = nameTag(N.seats[i].name, SEATC[i]); r.tag.position.y = 2.25; r.o.add(r.tag); r.name = N.seats[i].name; }
+    const k = ease(12, dt), ox = r.x, oz = r.z;
+    r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k;
+    let d = r.tyaw - r.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); r.yaw += d * k;
+    const mv = Math.hypot(r.x - ox, r.z - oz) / Math.max(dt, 1e-3); r.ph += dt * (mv > 0.3 ? 9 : 0);
+    r.legs[0].rotation.x = Math.sin(r.ph) * 0.5 * (mv > 0.3 ? 1 : 0); r.legs[1].rotation.x = -r.legs[0].rotation.x;
+    r.o.position.set(r.x, 0, r.z); r.o.rotation.y = r.yaw;
+    if (r.bl) { r.bl.visible = r.n > 0; r.bl.scale.set(1, Math.max(0.05, Math.min(1, r.n / 12)) * 1.4, 1); }
+  }
+}
+function net(dt) {
+  if (!N.on) return;
+  stT -= dt; if (stT <= 0) { stT = 0.08; N.state([+me.x.toFixed(2), +me.z.toFixed(2), +me.yaw.toFixed(2), +me.pitch.toFixed(2), S.barrow.length, me.scoop > 0.5 ? 1 : 0]); }
+  if (!N.host) return;
+  snapT -= dt; if (snapT <= 0) { snapT = 0.3; N.flow({ k: 'S', s: packS() }); }
+}
 const ents = { cows: new Map(), robots: new Map(), pens: [], machines: {}, markers: {}, sale: null, sorter: null, belts: {}, lamps: [] };
 let patInst = [], itemInst, beltFrame, beltSurf, fencePost, fenceRail;
 
@@ -350,8 +460,10 @@ function syncCows(dt) {
   S.pens.forEach(pen => pen.cows.forEach(c => {
     seen.add(c.id); let e = ents.cows.get(c.id);
     if (!e) { e = makeCow(c); ents.cows.set(c.id, e); }
-    const mv = Math.hypot(c.x - e.px, c.z - e.pz) / Math.max(dt, 1e-3); e.px = c.x; e.pz = c.z;
-    e.o.position.set(c.x, 0, c.z);
+    let nx = c.x, nz = c.z;
+    if (guest()) { const k = ease(5, dt); nx = e.px + (c.x - e.px) * k; nz = e.pz + (c.z - e.pz) * k; }     // qonaqda hamar hərəkət
+    const mv = Math.hypot(nx - e.px, nz - e.pz) / Math.max(dt, 1e-3); e.px = nx; e.pz = nz;
+    e.o.position.set(nx, 0, nz);
     let d = c.h - e.o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); e.o.rotation.y += d * ease(10, dt);
     const walking = mv > 0.08; e.ph += dt * (walking ? 5.5 * Math.min(1.6, mv / 0.55) : 0);
     const sw = walking ? Math.sin(e.ph) * 0.42 : 0;
@@ -374,8 +486,9 @@ function syncRobots(dt) {
       const o = clone('Robot', S.robo2 ? '#e0a020' : '#f2c230'), load = P.Pat1.clone(true); load.scale.setScalar(0.55); load.position.set(0, 0.42, 0.5); o.add(load);
       e = { o, load }; scene.add(o); ents.robots.set(r.id, e);
     }
-    e.o.position.set(r.x, r.moving ? Math.abs(Math.sin(S.t * 14 + r.id)) * 0.02 : 0, r.z);
-    e.o.rotation.y = r.h; e.load.visible = r.load.length > 0;
+    if (e.x === undefined || !guest()) { e.x = r.x; e.z = r.z; e.h = r.h; } else { const k = ease(6, 1 / 60); e.x += (r.x - e.x) * k; e.z += (r.z - e.z) * k; let d = r.h - e.h; d = Math.atan2(Math.sin(d), Math.cos(d)); e.h += d * k; }
+    e.o.position.set(e.x, r.moving ? Math.abs(Math.sin(S.t * 14 + r.id)) * 0.02 : 0, e.z);
+    e.o.rotation.y = e.h; e.load.visible = r.load.length > 0;
   }
   for (const [id, e] of ents.robots) if (!seen.has(id)) { scene.remove(e.o); ents.robots.delete(id); }
 }
@@ -524,7 +637,7 @@ const Sfx = (() => {
 /* ---------- oyunçu: birinci şəxs ---------- */
 const me = { x: 0, z: 9, yaw: PI, pitch: -0.18, bob: 0, scoop: 0 };
 const inp = { x: 0, y: 0, run: 0, use: false };
-window.PF.__me = me; window.PF.sim = () => G; window.PF.__inp = inp; window.PF.__t = () => [target && target.kind, useT];
+window.PF.__me = me; window.PF.sim = () => G; window.PF.A = () => A; window.PF.__inp = inp; window.PF.__t = () => [target && target.kind, useT];
 const keys = {};
 let started = false, paused = true, panOpen = false;
 function look(dx, dy) { me.yaw -= dx * 0.0023 * SV.sens; me.pitch = clamp(me.pitch - dy * 0.0023 * SV.sens, -1.4, 1.3); }
@@ -756,7 +869,7 @@ function panAction(a) {
   if (k === 'feed') ok = A.setFeed(+x, y);
   else if (k === 'spread') { ok = A.spread(+x); msg = ok ? `Otlaq ${+x + 1}-ə gübrə səpildi: 5 dəqiqə +1★` : ''; }
   else if (k === 'route') ok = A.setRoute(+x, y);
-  else if (k === 'auto') { S.autoSpread = !S.autoSpread; ok = true; }
+  else if (k === 'auto') { S.autoSpread = !S.autoSpread; ok = true; if (guest()) N.ask({ q: 'auto', v: S.autoSpread }); }
   else if (k === 'sellbags') { const v = A.sellBags(); ok = v > 0; if (ok) { Sfx.cash(); msg = `Gübrə satıldı: +${v}₼`; } }
   else if (k === 'buyfeed') { ok = A.buyFeed(x, +y); if (ok) msg = `${y} porsiya ${D.FEEDS[x].name.toLowerCase()} anbara gəldi`; }
   else if (k === 'cow') { ok = A.buyCow(+x); if (ok) msg = 'Yeni inək darvazadan girir'; }
@@ -774,11 +887,12 @@ function refreshWorld() { buildPens(); buildMachines(); buildBelts(); }
 /* ---------- hadisələr (sim → səs, hissəcik, toast) ---------- */
 let beltCash = 0, beltCashT = 0;
 function events() {
+  if (N.on && N.host && G.ev.length) N.cast({ k: 'ev', e: G.ev.slice(0, 60) });
   for (const e of G.ev) {
     if (e.k === 'drop') { const q = S.pats.find(p => p.id === e.id); if (q) { Sfx.splat(q.x, q.z); fx.puff(q.x, 0.2, q.z, { col: 0xd8d0c0, life: 2.2, vy: 0.25, size: 0.35, op: 0.35 }); } }
     else if (e.k === 'moo') { for (const pen of S.pens) { const c = pen.cows.find(c => c.id === e.id); if (c) { Sfx.moo(c.x, c.z, e.hungry); if (e.hungry && Math.hypot(c.x - me.x, c.z - me.z) < 25) hint(`${c.name} acdır: yemlik boşdur. Yemliyə yaxınlaşıb yem tök.`); } } }
     else if (e.k === 'cash') { if (e.why === 'belt' || e.why === 'grid') { beltCash += e.v; } else if (e.why === 'kerme') { const m = ents.machines.press; if (m) { m.bt = 1.2; pop(`+${e.v}₼`, m.o.position.x, 2.6, m.o.position.z); Sfx.thump(m.o.position.x, m.o.position.z); fx.puff(m.o.position.x, 1.0, m.o.position.z, { col: 0x9a8060, size: 0.7 }); } } }
-    else if (e.k === 'lvl') { Sfx.lvl(); toast(`Səviyyə ${e.l}! ${unlocks(e.l)}`, 'gold'); try { if (window.TNT) TNT.report('peyin', { result: 'win', mode: 'bot', level: e.l }); } catch (x) { /* ayrıca */ } }
+    else if (e.k === 'lvl') { Sfx.lvl(); toast(`Səviyyə ${e.l}! ${unlocks(e.l)}`, 'gold'); if (!guest()) try { if (window.TNT) TNT.report('peyin', { result: 'win', mode: N.on && N.seats.filter(Boolean).length > 1 ? 'online' : 'bot', level: e.l }); } catch (x) { /* ayrıca */ } }
     else if (e.k === 'hop') { const pg = L.pens[e.p]; Sfx.bot(pg.hopper[0], pg.hopper[1]); fx.puff(pg.hopper[0], 1.4, pg.hopper[1], { col: 0x8a6a48, size: 0.4, life: 0.8, op: 0.5 }); }
     else if (e.k === 'gift') toast(`Qonşu ${e.n} porsiya saman gətirdi. Yemliyə tök.`, 'gold');
     else if (e.k === 'bag') { const m = ents.machines.mixer; if (m) pop('+1 kisə', m.o.position.x, 2.2, m.o.position.z); }
@@ -804,13 +918,15 @@ function daylight() {
   const day = clamp(el * 3 + 0.25, 0, 1), dawn = clamp(1 - Math.abs(el) * 4, 0, 1) * (el > -0.2 ? 1 : 0);
   _v.set(Math.cos(a) * 0.8, Math.max(0.08, el), -0.45).normalize();
   sun.position.set(me.x + _v.x * 60, _v.y * 60, me.z + _v.z * 60); sun.target.position.set(me.x, 0, me.z);
-  sun.intensity = 2.6 * day; sun.color.setHex(0xffe2b8).lerp(_c.setHex(0xff9a5a), dawn * 0.7);
-  hemi.intensity = 0.18 + 0.6 * day; hemi.color.setHex(0xcfe0ff).lerp(_c.setHex(0x6a7aa8), 1 - day);
-  scene.backgroundIntensity = 0.08 + 0.92 * day; scene.environmentIntensity = 0.15 + 0.55 * day;
+  // gecə də oynanılır: ay işığı (soyuq, zəif günəş) və güclü ətraf işıq
+  sun.intensity = 0.7 + 1.9 * day; sun.color.setHex(0xffe2b8).lerp(_c.setHex(0xff9a5a), dawn * 0.7).lerp(_c.setHex(0x9fb4e8), 1 - day);
+  hemi.intensity = 0.55 + 0.25 * day; hemi.color.setHex(0xcfe0ff).lerp(_c.setHex(0x8a9ad0), 1 - day);
+  scene.backgroundIntensity = 0.3 + 0.7 * day; scene.environmentIntensity = 0.4 + 0.3 * day;
   vmSun.position.copy(sun.position); vmSun.target.position.copy(sun.target.position); vmSun.intensity = sun.intensity; vmSun.color.copy(sun.color);
   vmHemi.intensity = hemi.intensity; vmHemi.color.copy(hemi.color); vmScene.environmentIntensity = scene.environmentIntensity;
   scene.fog.color.copy(FOG_NIGHT).lerp(FOG_DAY, day).lerp(FOG_DAWN, dawn * 0.5);
   const night = 1 - day, glow = night > 0.35 ? 1 : 0;
+  renderer.toneMappingExposure = 1.0 + 0.25 * night;
   anim.windows.forEach(m => { m.emissive.setHex(0xffc070); m.emissiveIntensity = 2.5 * glow; });
   anim.warm.forEach(m => { m.emissiveIntensity = 1.2 + 5 * night; });
   // səhər dumanı: 05:00–08:00 arası duman qalınlaşır (Blender renderindəki həcmli duman kimi)
@@ -854,12 +970,64 @@ function setupInput() {
   $('pan').addEventListener('click', e => { if (e.target === $('pan')) closePan(); const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; renderPan(); } const a = e.target.closest('[data-a]'); if (a && !a.disabled) panAction(a.dataset.a); });
 }
 
+/* ---------- onlayn otaq: şəbəkə hadisələri ---------- */
+Object.assign(N.hooks, {
+  state: (i, a) => { const r = remote(i); r.tx = a[0]; r.tz = a[1]; r.tyaw = a[2]; r.n = a[4]; if (!r.seen) { r.seen = 1; r.x = a[0]; r.z = a[1]; r.yaw = a[2]; } },
+  ask: (m, i) => {
+    if (!N.host || !S) return;
+    if (m.q === 'full') { N.to(i, { k: 'S', s: packS() }); N.to(i, { k: 'bar', b: hostBars[i] || [] }); }
+    else if (m.q === 'a') hostRun(i, String(m.f), m.a);
+    else if (m.q === 'auto') S.autoSpread = !!m.v;
+  },
+  world: m => {
+    if (m.k === 'S' && typeof m.s === 'string' && m.s.length < 400000) takeSnap(m.s);
+    else if (m.k === 'ev' && Array.isArray(m.e) && G === RG) G.ev.push(...m.e.slice(0, 60).filter(e => e && typeof e.k === 'string'));
+    else if (m.k === 'bar' && Array.isArray(m.b)) { myBar = m.b.slice(0, 60).filter(v => v >= 1 && v <= 5).map(v => v | 0); if (RG) RG.S.barrow = myBar; if (S && S !== own.S) S.barrow = myBar; }
+  },
+  seat: (k, nm, i) => {
+    if (k === 'again') { toast('Əlaqə kəsildi, yenidən qoşulur…', 'bad'); return; }
+    toast(nm + (k === 'joined' ? ' fermaya gəldi' : k === 'left' ? ' oyundan çıxdı' : ' ilə əlaqə itdi'), k === 'joined' ? 'gold' : '');
+    if (k !== 'joined') { dropRemote(i); if (N.host) delete hostBars[i]; }
+    roomUI();
+  },
+  room: fresh => {
+    if (fresh && !N.host) { backHome(); myBar = []; N.ask({ q: 'full' }); }
+    roomUI(); if (fresh) roomStat(N.host ? 'Otaq hazırdır. Linki və ya kodu dostlarına göndər. Səsli söhbət otaqda özü açılır.' : 'Dostunun fermasına qoşuldun. Səsli söhbət özü açılır.');
+  },
+  end: (why, was) => {
+    backHome(); roomUI();
+    const t = { nohost: 'Bu kodla otaq tapılmadı.', full: 'Otaq doludur: 4 nəfər oynayır.', closed: 'Ferma sahibi otağı bağladı. Öz fermana qayıtdın.', gone: 'Əlaqə kəsildi. Öz fermana qayıtdın.', error: 'Qoşulmaq alınmadı.' }[why] || '';
+    roomStat(t, true); if (was && t) toast(t, 'bad');
+  },
+  status: k => roomStat({ wait: 'Qoşulur…', nolib: 'Onlayn modul yüklənmədi. İnterneti yoxla.', badcode: 'Kod 5 simvoldan ibarətdir.', error: 'Otaq yaradılmadı. Yenidən cəhd et.' }[k] || '', k && k !== 'wait')
+});
+function who() { try { const u = window.parent !== window && window.parent.TNTMe && window.parent.TNTMe(); if (u && u.nick) return String(u.nick); } catch (e) { /* ayrıca */ } return 'Fermer'; }
+function roomStat(t, err) { const e = $('rStat'); if (e) { e.textContent = t || ''; e.className = err ? 'err' : ''; } }
+function roomUI() {
+  if (!$('roomBox')) return;
+  $('roomBox').hidden = !N.on; $('setup').hidden = N.on;
+  if (N.on) { $('codeBig').textContent = N.code; $('seats').innerHTML = [0, 1, 2, 3].map(i => { const s = N.seats[i]; return `<li class="${s ? '' : 'e'}"><i style="background:${SEATC[i]}"></i>${s ? esc(s.name) + (i === N.me ? ' (sən)' : i === 0 ? ' (ferma sahibi)' : '') : 'Boş yer'}</li>`; }).join(''); }
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function setupRoom() {
+  $('bNew').onclick = () => { Sfx.wake(); N.create && N.create(who()); };
+  $('bJoin').onclick = () => { Sfx.wake(); N.join && N.join($('code').value, who()); };
+  $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
+  $('copyL').onclick = () => { const u = location.href.split('#')[0].split('?')[0] + '?otaq=' + N.code; try { navigator.clipboard.writeText(u).then(() => toast('Link kopyalandı'), () => toast('Kod: ' + N.code)); } catch (e) { toast('Kod: ' + N.code); } };
+  $('rLeave').onclick = () => { N.leave(); backHome(); roomUI(); roomStat(''); };
+  roomUI();
+  // dəvət linki: ?otaq=KOD və ya #KOD
+  const q = new URLSearchParams(location.search).get('otaq') || decodeURIComponent(location.hash.slice(1)); const code = String(q || '').replace(/^#/, '').toUpperCase();
+  if (/^[A-Z0-9]{5}$/.test(code)) { $('code').value = code; const t0 = Date.now(), go = () => { let p = null; try { p = window.parent !== window && window.parent.TNTMe && window.parent.TNTMe(); } catch (e) { /* ayrıca */ } if (p || window.parent === window || Date.now() - t0 > 2500) N.join(code, who()); else setTimeout(go, 200); }; go(); }
+}
+
 /* ---------- menyu ---------- */
 function showMenu() {
   paused = true; $('menu').hidden = false; $('hud').hidden = true;
   $('go').textContent = started ? 'Davam et' : (S && S.earned > 0 ? 'Fermaya qayıt' : 'Fermaya get');
   $('snd').textContent = SV.snd ? 'Səs: açıq' : 'Səs: bağlı'; $('qual').textContent = HI ? 'Qrafika: yüksək' : 'Qrafika: sürətli';
-  $('stat').textContent = S && S.earned > 0 ? `Səviyyə ${S.lvl} · ${A.cowCount()} inək · ümumi qazanc ${money(S.earned)}₼` : '';
+  $('stat').textContent = guest() ? 'Dostunun fermasındasan' : S && S.earned > 0 ? `Səviyyə ${S.lvl} · ${A.cowCount()} inək · ümumi qazanc ${money(S.earned)}₼` : '';
+  roomUI();
   $('sens').value = SV.sens;
 }
 function setupMenu() {
@@ -876,7 +1044,7 @@ function setupMenu() {
 }
 
 /* ---------- yaddaş ---------- */
-function save() { if (!S) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify({ n: Math.round(played), at: Date.now(), d: JSON.stringify(S) })); } catch (e) { /* dolu */ } }
+function save() { if (!S || (own && S !== own.S)) return; S.seen = Date.now(); try { localStorage.setItem(KEY, JSON.stringify({ n: Math.round(played), at: Date.now(), d: JSON.stringify(S) })); } catch (e) { /* dolu */ } }
 addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 window.TNTLeave = save;
@@ -897,13 +1065,15 @@ function adapt(dt) {
 function frame() {
   timer.update(); const dt = clamp(timer.getDelta(), 0, 0.1);
   if (!paused && !document.hidden) adapt(dt);
-  if (S && !paused) { G.tick(dt); played += dt; }
+  if (S && guest()) { if (S !== own.S) { S.t += dt; S.clock = (S.clock + dt / 480) % 1; } }       // qonaq: ferma otaq sahibindədir
+  else if (S && (!paused || (N.on && N.host))) { G.tick(dt); if (!paused) played += dt; }
   if (S) {
     move(dt);
     camera.position.set(me.x, 1.68 + Math.sin(me.bob * 2) * 0.03, me.z);
     camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
     vmCam.position.copy(camera.position); vmCam.quaternion.copy(camera.quaternion);
-    syncCows(dt); syncRobots(dt); syncPats(); syncPenProps(); syncMachines(dt); syncViewModel(dt);
+    syncCows(dt); syncRobots(dt); syncPats(); syncPenProps(); syncMachines(dt); syncViewModel(dt); syncRemotes(dt); net(dt);
+    wT -= dt; if (wT <= 0) { wT = 0.5; const k = worldKey(); if (k !== wKey) { wKey = k; refreshWorld(); } }
     if (anim.beltMat) anim.beltMat.map.offset.y -= dt * D.BELT_SPEED;
     fx.update(dt); daylight(); events();
     if (!paused && !panOpen) {
@@ -940,8 +1110,8 @@ async function start() {
   try { await load(); } catch (e) { console.error(e); $('ldT').textContent = 'Fayllar yüklənmədi. İnterneti yoxlayıb səhifəni yeniləyin.'; return; }
   setupProtos(); setupWorld();
   const saved = readSave();
-  G = Sim.create(L, saved); S = G.S; A = G.act;
-  buildStatic(); buildPens(); buildMachines(); buildBelts(); setupViewModel(); fx.init();
+  G = Sim.create(L, saved); S = G.S; A = G.act; own = { G, S, A };
+  buildStatic(); buildPens(); buildMachines(); buildBelts(); setupViewModel(); fx.init(); wKey = worldKey();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { buildPensSigns(); });
   me.x = L.spawn[0]; me.z = L.spawn[1]; me.yaw = 0;
   if (saved && saved.seen) {
@@ -954,7 +1124,7 @@ async function start() {
   timer.connect && timer.connect(document);
   renderer.setAnimationLoop(frame);
   $('load').hidden = true;
-  showMenu();
+  showMenu(); setupRoom();
 }
 function buildPensSigns() { refreshWorldSigns(); }
 function refreshWorldSigns() {

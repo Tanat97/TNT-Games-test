@@ -7,7 +7,7 @@
 <title>Peyin Ferması</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -47,6 +47,13 @@
   <p class="lead" id="lead">Kənddə kiçik ferma: inəklər yeyir, sən peyini yığırsan. Sat, inək al, robot qoş, konveyer çək, peyindən kərmə, elektrik və gübrə düzəlt.</p>
   <button id="go" class="pri">Fermaya get</button>
   <p id="stat"></p>
+  <div id="online">
+    <h3>Dostlarla bir fermada · 4 nəfərədək</h3>
+    <div id="setup"><button id="bNew">Otaq yarat</button><div class="row"><input id="code" maxlength="5" placeholder="Otaq kodu" autocapitalize="characters" autocomplete="off" aria-label="Otaq kodu"><button id="bJoin">Qoşul</button></div></div>
+    <div id="roomBox" hidden><p>Otaq kodu <b id="codeBig"></b></p><ol id="seats"></ol><div class="row"><button id="copyL">Linki kopyala</button><button id="rLeave">Otaqdan çıx</button></div></div>
+    <p id="rStat"></p>
+    <p class="note">Otaqda səsli söhbət özü açılır: Mikrofon və Səs düymələri oyunun kənarındakı zolaqdadır, ilk dəfə mikrofon icazəsi istənir.</p>
+  </div>
   <div class="row sm"><button id="snd"></button><button id="qual"></button><button id="help" aria-expanded="false">Necə oynanılır</button></div>
   <div id="how" hidden>
     <p><b>Başlanğıc.</b> Otlaqdakı peyinə yaxınlaş, <b>Yığ</b> de: kürəklə əl arabasına düşür. Araba dolanda yarddakı <b>Qəbul məntəqəsinə</b> apar və sat. Ulduz çoxdursa, qiymət də yüksəkdir.</p>
@@ -60,6 +67,7 @@
   <button id="reset" class="txt">Fermanı sıfırdan başla</button>
 </div></div>
 <div id="load"><b>Peyin Ferması</b><div><i id="ldB"></i></div><span id="ldT">Kənd yüklənir…</span></div>
-<script type="module" src="game.js?v=3"></script>
+<script src="net.js?v=4"></script>
+<script type="module" src="game.js?v=4"></script>
 </body>
 </html>

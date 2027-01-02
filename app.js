@@ -130,6 +130,7 @@ let uid0 = 0;
 function cover(id) {
   if (G[id] && G[id].img) return `<img class="cimg" src="${esc(G[id].img)}" alt="">`;
   if (id === 'oilrot') return '<img class="cimg" src="oilrot/cover.jpg?v=1" alt="">';   // OILROT: oyunun öz kadrı (neft mədəni, gecə, alov)
+  if (id === 'gol') return '<img class="cimg" src="gol/cover.jpg?v=1" alt="">';   // Göl Qurudanlar: Blender-də çəkilmiş kadr (səhər dumanı, qamışlar, nasos stansiyası)
   const u = 'c' + (uid0++), W = 400, H = 275;
   if (id === 'sahmat') {
     let sq = ''; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2) sq += `<rect x="${c * 50}" y="${r * 34.4}" width="50" height="34.4"/>`;
@@ -542,7 +543,7 @@ const needLogin = what => `<div class="panel empty">${ico.lock}<h2>${what} üç�
 /* ---------- views ---------- */
 /* Axtarış diakritikasız da işləsin: "nerd" → "Nərd" */
 const fold = s => String(s).toLocaleLowerCase('az').replace(/[əışğçöü]/g, c => ({ 'ə': 'e', 'ı': 'i', 'ş': 's', 'ğ': 'g', 'ç': 'c', 'ö': 'o', 'ü': 'u' }[c]));
-const ALIAS = { sahmat: 'chess satranc', sashki: 'dama', nerd: 'tavla backgammon', xo: 'krestik nolik tic tac toe iks sifir', dord: 'connect four 4', kart: 'uno son kart', bilyard: 'pool billiard 8 ball', rus: 'piramida billiard', snuker: 'snooker billiard', solitaire: 'pasyans kosynka', loto: 'bingo', zer: 'dice', mafia: 'mafiya', butulka: 'şüşə bottle', tennis: 'ping pong', futbol: 'football soccer', gece: 'muzey night museum', sudoku: 'sudoku', reqem: '15 puzzle', qacis: 'escape', kelle: 'head ball futbol', dino: 'dinozavr', krab: 'crab', moyka: 'car wash avtoyuma simulator', peyin: 'farm ferma inek cow manure peyin gubre idle simulator tövle', yaris: 'race racing car baku yarış maşın avtoyarış formula drift', guve: 'moth gizlenqac', poker: 'holdem' };
+const ALIAS = { sahmat: 'chess satranc', sashki: 'dama', nerd: 'tavla backgammon', xo: 'krestik nolik tic tac toe iks sifir', dord: 'connect four 4', kart: 'uno son kart', bilyard: 'pool billiard 8 ball', rus: 'piramida billiard', snuker: 'snooker billiard', solitaire: 'pasyans kosynka', loto: 'bingo', zer: 'dice', mafia: 'mafiya', butulka: 'şüşə bottle', tennis: 'ping pong', futbol: 'football soccer', gece: 'muzey night museum', sudoku: 'sudoku', reqem: '15 puzzle', qacis: 'escape', kelle: 'head ball futbol', dino: 'dinozavr', krab: 'crab', moyka: 'car wash avtoyuma simulator', peyin: 'farm ferma inek cow manure peyin gubre idle simulator tövle', yaris: 'race racing car baku yarış maşın avtoyarış formula drift', guve: 'moth gizlenqac', poker: 'holdem', gol: 'lake drain gol su nasos lil qurutma pump mud co-op simulator balıq' };
 const found = () => { const q = fold($('#q').value.trim()); return IDS.filter(id => !q || fold(G[id].name + ' ' + G0[id].name + ' ' + id + ' ' + (ALIAS[id] || '')).includes(q)); };
 const NONE = '<div class="empty" style="grid-column:1/-1">Bu adda oyun tapılmadı.</div>';
 const CATS = {
@@ -552,7 +553,7 @@ const CATS = {
   cue: ['Bilyard', ['bilyard', 'rus', 'snuker']],
   dice: ['Zər', ['zer', 'qutu', 'nerd', 'ludo']],
   puzzle: ['Tapmaca', ['qacis', 'durna', 'sudoku', 'reqem', 'solitaire']],
-  arcade: ['Arkada', ['oilrot', 'peyin', 'yaris', 'moyka', 'gece', 'adi', 'kelle', 'patrul', 'dino', 'tennis', 'mafia', 'butulka', 'krab', 'himalay', 'qacis', 'guve', 'xaker', 'toplan', 'koz', 'futbol', 'eseb']]
+  arcade: ['Arkada', ['gol', 'oilrot', 'peyin', 'yaris', 'moyka', 'gece', 'adi', 'kelle', 'patrul', 'dino', 'tennis', 'mafia', 'butulka', 'krab', 'himalay', 'qacis', 'guve', 'xaker', 'toplan', 'koz', 'futbol', 'eseb']]
 };
 let gCat = 'all';
 async function vHome(el) {
@@ -1053,6 +1054,8 @@ const SAVES = {
   'krab-1': { json: true, merge: (a, b) => (+a.n || 0) >= (+b.n || 0) ? a : b },
   'moyka-2': { json: true, merge: (a, b) => (+a.n || 0) >= (+b.n || 0) ? a : b },
   'peyin-1': { json: true, merge: (a, b) => (+a.n || 0) >= (+b.n || 0) ? a : b },
+  /* Göl Qurudanlar: çox oynanılan nüsxə, rekord vaxt ikisinin ən kiçiyi */
+  'gol-1': { json: true, merge: (a, b) => { const o = (+a.n || 0) >= (+b.n || 0) ? a : b; try { const da = JSON.parse(a.d || '{}'), db = JSON.parse(b.d || '{}'), d = JSON.parse(o.d || '{}'); const bs = [da.best, db.best].filter(v => v > 0); if (bs.length) d.best = Math.min(...bs); return Object.assign({}, o, { d: JSON.stringify(d) }); } catch (e) { return o; } } },
   /* Bakı Yarışı: ayarlar ən çox oynanılandan, rekord dövrələr ən kiçik, qələbələr ən çox */
   'yaris-1': { json: true, merge: (a, b) => { const best = { ...(b.best || {}) }; Object.entries(a.best || {}).forEach(([k, v]) => { best[k] = best[k] ? Math.min(best[k], v) : v; }); return Object.assign({}, (+a.n || 0) >= (+b.n || 0) ? a : b, { best, wins: Math.max(a.wins | 0, b.wins | 0), n: Math.max(a.n | 0, b.n | 0) }); } },
   eseb30: { json: true, merge: (a, b) => ({ max: Math.max(a.max | 0, b.max | 0), max2: Math.max(a.max2 | 0, b.max2 | 0), deaths: Math.max(a.deaths | 0, b.deaths | 0),

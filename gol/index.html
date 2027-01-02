@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<script src="../tnt.js?v=49"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Göl Qurudanlar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css?v=1">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="cv" aria-label="Göl səhnəsi"></canvas>
+<div id="lbl" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <div id="top">
+    <div id="money" role="status"><b id="mv">0</b><span>₼</span></div>
+    <div id="tankBox" title="Çən"><span>Çən <b id="tkV">0/40</b></span><i><u id="tkW"></u><em id="tkM"></em></i></div>
+    <div id="lakeBox" title="Göl"><span>Su <b id="lkW">100%</b> · Lil <b id="lkM">100%</b></span><i><u id="lkWB"></u></i><i><u id="lkMB"></u></i></div>
+    <div id="clock"><span id="clT">0:00</span></div>
+  </div>
+  <div id="res">
+    <span id="fishB" title="Əlindəki balıqlar" hidden><svg class="i" viewBox="0 0 24 24"><path d="M3 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/><circle cx="8" cy="11" r="1"/></svg><b id="fishV">0</b></span>
+    <span id="gemB" title="Qiymətli daşlar" hidden><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg><b id="gemV">0</b></span>
+  </div>
+  <div id="nav"><button id="bTab" aria-label="Planşet"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M10 18.5h4"/></svg><span>Planşet</span></button><button id="bMenu" aria-label="Menyu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menyu</span></button></div>
+  <div id="cross" aria-hidden="true"><i></i></div>
+  <div id="prompt" hidden><kbd>E</kbd><span id="promptT"></span></div>
+  <p id="hint" role="status"></p>
+  <div id="tpad">
+    <button id="bAct" aria-label="Et"><span id="bActT">Sor</span></button>
+  </div>
+  <div id="stick" hidden><i></i></div>
+</div>
+<div id="pops" aria-hidden="true"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<section id="pan" hidden role="dialog" aria-label="Planşet"><div class="tab"><header><div id="tabs" role="tablist"></div><button id="pX" aria-label="Bağla">✕</button></header><div id="pBody"></div></div></section>
+<div class="ov" id="dlg" hidden><div class="card" id="dBody"></div></div>
+<div class="ov" id="menu" hidden><div class="card">
+  <h1>Göl<small>qurudanlar</small></h1>
+  <p class="lead" id="lead">Kəndin köhnə su anbarı lil və zibillə dolub. Suyu sor, nasos stansiyasına boşalt, qazancla daha güclü nasoslar al. Su çəkildikcə dibdən qayıqlar, küplər, sandıqlar və köməksiz qalmış balıqlar çıxır.</p>
+  <button id="go" class="pri">Gölə get</button>
+  <p id="stat"></p>
+  <div id="online">
+    <h3>Dostlarla bir göldə · 4 nəfərədək</h3>
+    <div id="setup"><button id="bNew">Otaq yarat</button><div class="row"><input id="code" maxlength="5" placeholder="Otaq kodu" autocapitalize="characters" autocomplete="off" aria-label="Otaq kodu"><button id="bJoin">Qoşul</button></div></div>
+    <div id="roomBox" hidden><p>Otaq kodu <b id="codeBig"></b></p><ol id="seats"></ol><div class="row"><button id="copyL">Linki kopyala</button><button id="rLeave">Otaqdan çıx</button></div></div>
+    <p id="rStat"></p>
+    <p class="note">Pul və alınanlar ortaqdır, hər kəsin öz çəni var. Otaqda səsli söhbət özü açılır: Mikrofon və Səs düymələri oyunun kənarındakı zolaqdadır.</p>
+  </div>
+  <div class="row sm"><button id="snd"></button><button id="qual"></button><button id="help" aria-expanded="false">Necə oynanılır</button></div>
+  <div id="how" hidden>
+    <p><b>Sor.</b> Suya və ya sudan çıxmış lilə tuş, düyməni basılı saxla: alət çəni doldurur. Lil sudan 3 qat baha satılır.</p>
+    <p><b>Boşalt.</b> Çən dolanda sahildəki nasos stansiyasının sarı şəbəkəsinə apar və boşalt. Planşetdən hövzələrə boşaltma borusu alsan, yaxında boşaldarsan.</p>
+    <p><b>Göl iki mərhələdə çəkilir.</b> Əvvəl bütün göl bir səviyyədə azalır, sonra bəndlər üzə çıxır və 4 hövzənin hər biri ayrıca qurudulur.</p>
+    <p><b>Tapıntılar.</b> Lilin altında sikkələr, küplər və sandıqlar var: parıldayanda götür. Sandıqdakı qiymətli daş aləti 15% gücləndirir. Qayığı, maşını, seyfi və qədim gəmini ətrafındakı lili təmizləyib tap.</p>
+    <p><b>Balıqlar.</b> Su çəkiləndə palçıqda qalan balıqları götür və sahildəki balıq çəninə apar.</p>
+    <p><b>Son.</b> Su tamam bitib, lilin 85%-i təmizlənəndə göl təmiz su ilə dolur. Vaxtın yadda qalır: növbəti dəfə daha tez bitir.</p>
+    <p class="tc">Solda barmağını çəkib yeri, sağda sürüşdürüb bax. Sağ aşağıdakı düyməni basılı saxla: sorur, boşaldır, götürür.</p>
+    <p class="kb"><kbd>WASD</kbd> yeri <kbd>Shift</kbd> qaç <kbd>Siçan</kbd> bax <kbd>Sol klik</kbd> / <kbd>E</kbd> basılı saxla: sor, boşalt, götür <kbd>Tab</kbd> planşet <kbd>Esc</kbd> menyu</p>
+  </div>
+  <label class="sl"><span>Baxış sürəti</span><input type="range" id="sens" min=".4" max="2.2" step=".1"></label>
+  <button id="reset" class="txt">Gölü sıfırdan başla</button>
+</div></div>
+<div id="load"><b>Göl Qurudanlar</b><div><i id="ldB"></i></div><span id="ldT">Göl yüklənir…</span></div>
+<script src="net.js?v=1"></script>
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>

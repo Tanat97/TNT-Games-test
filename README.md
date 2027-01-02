@@ -1,5 +1,15 @@
 TNT Games sınaq nüsxəsi. Əsas sayt: https://tanat97.github.io/TNT-Games/
 
+## Qəhvə Küçəsi (kofe/)
+
+Birinci şəxsdən 3D co-op simulyator, 1–4 oyunçu: köhnə küçədə balaca qəhvəxana işlədirsən. Janrı və əsas dövrəsi Tea Runners tipli "dəmlə, daşı, yığ, yu" oyunlarından ilham alır; adı, küçəsi, modelləri, məhsulları və qaydaları bizimdir.
+- Avadanlıq: espresso maşını (yaşıl işıqda götür, gecikəndə acılaşır), filtr qəhvə (bir dəmləmə 8 fincan), süd köpükləyən (sarı zona latte, narıncı kapuçino, qırmızı yanıq), soba (kruassan), toster (sendviç), soyuducu (limonad), yuyucu (basılı saxlayıb yu), zibil qabı.
+- Müştərilər masalarda oturub istəyini başının üstündə göstərir, 8 qonşu dükan qapıdan zəng vurub sifariş verir, bahşiş sürətə və keyfiyyətə görədir. Fincanlar sayılıdır: masalardan və qonşuların qapısından boşları yığmaq lazımdır.
+- Gün 08:00–20:00 (5 dəqiqə), sonda satış, bahşiş, xərc və icarə hesabatı. 7 səviyyə, reytinq ulduzları, kassadan masa, terras, böyük sini, fincan, ikinci başlıq, sürətli maşın, şagird, radio, neon lövhə, divar rəngi.
+- Məntiq `sim.js`-dədir (qrafikasız, node-da test olunur). Onlayn: otağı quran qəhvəxananı hesablayır və 0,2 saniyədə vəziyyəti göndərir, qonaqlar əməllərini göndərir; sini hər oyunçunun özünündür, pul və alınanlar ortaqdır. PeerJS adı `tnt-kofe-v1-<kod>`, dəvət linki `?otaq=KOD`.
+- Qrafika Blender 5.3-də: 7 prosedur tekstura (taxta döşəmə, kərpic, mərmər, daş küçə, kafel, əhəng daşı, tente), 40-dan çox model, küçənin və qəhvəxananın panoraması (əks), göy, örtük şəkli, buxar, tüstü və sikkə hissəcikləri. Skriptlər layihə qovluğunda `/mnt/project-files/kofe/scripts/`.
+- three.js 0.170 CDN-dən yüklənir.
+
 ## Göl Qurudanlar (gol/)
 
 Birinci şəxsdən 3D co-op simulyator, 1–4 oyunçu: kəndin lilli su anbarını qurudursan. Janrı və əsas dövrəsi Desert Cleaner tipli "təmizlə, daşı, sat, aləti yenilə" oyunlarından ilham alır; adı, məkanı, modelləri və qaydaları bizimdir.

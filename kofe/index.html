@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<script src="../tnt.js?v=50"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Qəhvə Küçəsi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css?v=1">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="cv" aria-label="Qəhvəxana və küçə"></canvas>
+<div id="lbl" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <div id="top">
+    <div id="money" role="status"><b id="mv">0</b><span>₼</span></div>
+    <div id="dayBox"><span>Gün <b id="dayV">1</b> <b id="clT">08:00</b></span><i><u id="dayB"></u></i></div>
+    <div id="lvlBox"><span><b id="lvV">1</b> · <span id="lvN"></span></span><i><u id="lvB"></u></i></div>
+    <div id="rateBox"><span class="stars" id="stars"></span></div>
+  </div>
+  <div id="res">
+    <span id="cupsB" title="Təmiz fincanlar"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h2a3 3 0 0 1 0 6h-2"/></svg><b id="cupsV">8</b></span>
+    <span id="sinkB" title="Yuyucuda çirkli fincanlar"><svg class="i" viewBox="0 0 24 24"><path d="M3 11h18l-2 7H5z"/><path d="M12 11V5a2 2 0 0 1 4 0"/></svg><b id="sinkV">0</b></span>
+  </div>
+  <div id="nav"><button id="bTab" aria-label="Kassa"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M10 18.5h4"/></svg><span>Kassa</span></button><button id="bMenu" aria-label="Menyu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menyu</span></button></div>
+  <div id="orders" aria-label="Sifarişlər"></div>
+  <div id="cross" aria-hidden="true"><i></i></div>
+  <div id="prompt" hidden><kbd>E</kbd><span id="promptT"></span></div>
+  <div id="gauge" hidden><span id="gT"></span><i id="gBar"></i></div>
+  <p id="hint" role="status"></p>
+  <div id="tray" aria-label="Sini"></div>
+  <div id="tpad">
+    <button id="bAct" aria-label="Et"><span id="bActT">—</span></button>
+  </div>
+  <div id="stick" hidden><i></i></div>
+</div>
+<div id="pops" aria-hidden="true"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<section id="pan" hidden role="dialog" aria-label="Kassa"><div class="tab"><header><div id="tabs" role="tablist"></div><button id="pX" aria-label="Bağla">✕</button></header><div id="pBody"></div></div></section>
+<div class="ov" id="dayOv" hidden><div class="card" id="dayBody"></div></div>
+<div class="ov" id="dlg" hidden><div class="card" id="dBody"></div></div>
+<div class="ov" id="menu" hidden><div class="card">
+  <h1>Qəhvə<small>küçəsi</small></h1>
+  <p class="lead" id="lead">Köhnə küçədə balaca qəhvəxanan var. Espresso dəmlə, süd köpüklət, kruassan bişir, içəridəki müştərilərə və zəng vuran qonşu dükanlara qaçaraq çatdır. Fincanlar sayılıdır: boşları yığ, yu, rəfə qaytar.</p>
+  <button id="go" class="pri">Qəhvəxanaya gir</button>
+  <p id="stat"></p>
+  <div id="online">
+    <h3>Dostlarla bir qəhvəxanada · 4 nəfərədək</h3>
+    <div id="setup"><button id="bNew">Otaq yarat</button><div class="row"><input id="code" maxlength="5" placeholder="Otaq kodu" autocapitalize="characters" autocomplete="off" aria-label="Otaq kodu"><button id="bJoin">Qoşul</button></div></div>
+    <div id="roomBox" hidden><p>Otaq kodu <b id="codeBig"></b></p><ol id="seats"></ol><div class="row"><button id="copyL">Linki kopyala</button><button id="rLeave">Otaqdan çıx</button></div></div>
+    <p id="rStat"></p>
+    <p class="note">Pul, reytinq və alınanlar ortaqdır, hər kəsin öz sinisi var. Otaqda səsli söhbət özü açılır: Mikrofon və Səs düymələri oyunun kənarındakı zolaqdadır.</p>
+  </div>
+  <div class="row sm"><button id="snd"></button><button id="qual"></button><button id="help" aria-expanded="false">Necə oynanılır</button></div>
+  <div id="how" hidden>
+    <p><b>Hazırla.</b> Espresso maşınına yaxınlaş və bas: rəfdən fincan götürüb dəmləyir. Yaşıl işıq yananda götür: gecikdirsən qəhvə acılaşır, bahşiş azalır. Amerikano filtr qabındadır: bir dəmləmə 8 fincan verir.</p>
+    <p><b>Süd.</b> Espressonu süd köpükləyənə qoy. Göstərici sarı zonada olanda götürsən latte, narıncıda kapuçino alınır, qırmızıda süd yanır.</p>
+    <p><b>Çatdır.</b> Müştəri masada oturub nə istədiyini göstərir. Qonşu dükanlar zəng vurur: sağdakı siyahıda kimin nə istədiyi görünür. Nə qədər tez çatdırsan, bahşiş o qədər çox.</p>
+    <p><b>Fincanlar.</b> Fincan sayı məhduddur. Masalardan və qonşuların qapısından boş fincanları yığ, yuyucuya qoy və düyməni basılı saxlayıb yu. Çirkli masaya müştəri oturmur.</p>
+    <p><b>Soba və toster.</b> Kruassan və sendviç hazır olanda tez götür, yoxsa yanır. Yanığı zibilə at.</p>
+    <p><b>Gün.</b> Qəhvəxana 08:00-dan 20:00-dək açıqdır. Gün sonunda qazanc, xərc və icarə hesablanır. Kassadan masa, böyük sini, yeni avadanlıq və şagird al.</p>
+    <p class="tc">Solda barmağını çəkib yeri, sağda sürüşdürüb bax. Sağ aşağıdakı düymə: götür, qoy, ver. Yumaq və silmək üçün basılı saxla.</p>
+    <p class="kb"><kbd>WASD</kbd> yeri <kbd>Shift</kbd> qaç <kbd>Siçan</kbd> bax <kbd>Sol klik</kbd> / <kbd>E</kbd> götür, qoy, ver (yumaq üçün basılı saxla) <kbd>Q</kbd> sinidəkini zibilə <kbd>Tab</kbd> kassa <kbd>Esc</kbd> menyu</p>
+  </div>
+  <label class="sl"><span>Baxış sürəti</span><input type="range" id="sens" min=".4" max="2.2" step=".1"></label>
+  <button id="reset" class="txt">Qəhvəxananı sıfırdan başla</button>
+</div></div>
+<div id="load"><b>Qəhvə Küçəsi</b><div><i id="ldB"></i></div><span id="ldT">Küçə yüklənir…</span></div>
+<script src="net.js?v=1"></script>
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>

@@ -47,6 +47,7 @@
     yaris:   { id: 'yaris',   name: 'Bakı Yarışı', cx: 2, min: 10, pl: '1', solo: true, desc: 'Bakının küçələrində 3D avtoyarış: dəniz kənarındakı Bulvar, Qala divarları arasından dar döngələr və Alov qüllələrinin işığında 3 dövrə. 5 rəqibə qarşı yarış və ya vaxta qarşı, driftlə nitro yığın. Telefonda düymələrlə, kompüterdə klaviatura ilə.', added: 42 },
     peyin:   { id: 'peyin',   name: 'Peyin Ferması', cx: 2, min: 30, pl: '1 - 4', desc: 'Birinci şəxsdən 3D kənd ferması: inəklər yem yeyib peyin salır, sən kürəklə yığıb satırsan. Yemi, inəyi, robotları al, konveyer çək, paylayıcı ilə peyini ulduzuna görə kərmə presinə, biogaza və gübrəyə göndər. Tək və ya 4 nəfərədək dostlarla bir fermada, səsli söhbətlə.', added: 43 },
     gol:     { id: 'gol',     name: 'Göl Qurudanlar', cx: 2, min: 45, pl: '1 - 4', desc: 'Birinci şəxsdən 3D co-op simulyator: kəndin lilli su anbarını qurudun. Suyu və lili sorub nasos stansiyasına boşaldın, qazancla vedrədən turbonasosa qədər alətlər, böyük çənlər, üzən nasoslar və lil robotları alın. Su çəkildikcə dibdən qayıq, köhnə maşın, seyf və qədim gəmi, lilin altından sikkə və sandıqlar çıxır, palçıqda qalan balıqları xilas edin. Tək və ya 4 nəfərədək dostlarla, səsli söhbətlə.', added: 45 },
+    kofe:    { id: 'kofe',    name: 'Qəhvə Küçəsi', cx: 2, min: 30, pl: '1 - 4', desc: 'Birinci şəxsdən 3D co-op simulyator: köhnə küçədə balaca qəhvəxanan var. Espresso dəmlə, süd köpüklət, kruassan bişir, masadakı müştərilərə və zəng vuran qonşu dükanlara qaçaraq çatdır. Fincanlar sayılıdır: boşları yığ, yu, rəfə qaytar. Gün sonunda hesabat, qazancla masa, terras, yeni avadanlıq və şagird. Tək və ya 4 nəfərədək dostlarla, səsli söhbətlə.', added: 46 },
     oilrot:  { id: 'oilrot',  name: 'OILROT: Abşeron', cx: 3, min: 25, pl: '1 - 4', desc: 'Birinci şəxsdən 3D co-op zombi atıcısı: Abşeronun neft mədənlərində dörd nəfər sığınacaqdan çıxır, ordanı darvazada saxlayır və Xəzər sahilində qayığa çatır. 6 silah, xüsusi zombilər, botlar boş yerləri doldurur. Tək və ya 4 nəfərədək onlayn, səsli söhbət, işarə və hazır sözlərlə. Kompüter üçün: klaviatura və siçan.', added: 44 }
   };
   /* Köhnə təsvirlər: admin paneldə dəyişdirilmədən saxlanmış nüsxələr yeni mətni örtməsin */
@@ -84,7 +85,7 @@
   function xpFor(lvl) { return 40 * (lvl - 1) * (lvl - 1); }
   function rankOf(lvl) { var r = RANKS[0][1]; RANKS.forEach(function (x) { if (lvl >= x[0]) r = x[1]; }); return r; }
 
-  var m = location.pathname.match(/\/(sahmat|sashki|domino|bilyard|nerd|kart|okey|rus|snuker|solitaire|poker|xo|loto|ludo|qutu|dord|ucbucaq|reqem|sudoku|zer|eseb|futbol|durna|koz|toplan|xaker|guve|qacis|himalay|krab|butulka|mafia|tennis|dino|patrul|kelle|adi|gece|moyka|yaris|peyin|oilrot|gol)\/(index\.html)?$/);
+  var m = location.pathname.match(/\/(sahmat|sashki|domino|bilyard|nerd|kart|okey|rus|snuker|solitaire|poker|xo|loto|ludo|qutu|dord|ucbucaq|reqem|sudoku|zer|eseb|futbol|durna|koz|toplan|xaker|guve|qacis|himalay|krab|butulka|mafia|tennis|dino|patrul|kelle|adi|gece|moyka|yaris|peyin|oilrot|gol|kofe)\/(index\.html)?$/);
   var gameId = m ? m[1] : null;
 
   /* Oyun ayrıca açılıbsa (məs. dəvət linki ilə) — platformaya yönləndir: orada giriş yoxlanılır */
@@ -160,7 +161,7 @@
       if (c.open) hello();
     };
     /* ---------- oyunçunun adına toxunma ---------- */
-    var BOTS = {}, seen = {}, LIVE = /^(futbol|toplan|krab|eseb|durna|qacis|himalay|koz|gece|dino|patrul|adi|guve|tennis|kelle|xaker|moyka|yaris|peyin|gol)$/.test(gameId);
+    var BOTS = {}, seen = {}, LIVE = /^(futbol|toplan|krab|eseb|durna|qacis|himalay|koz|gece|dino|patrul|adi|guve|tennis|kelle|xaker|moyka|yaris|peyin|gol|kofe)$/.test(gameId);
     'Leyla Murad Nigar Rauf Aysel Orxan Tural Günel Elçin Kamran Səbinə Vüqar Fidan Rəşad Vüsal Samir Fuad Nicat Ramil Emin Zaur Anar Cavid Pərviz Ruslan Eldar Namiq Günay Sevinc Aytən Lalə Zəhra Könül Aynur Qotaz Düymə Sırıq Yumaq Çeşni İynə Pambıq Tikiş Saçaq Boncuq Keçə Mitil'.split(' ').forEach(function (n) { BOTS[n] = 1; });
     var clean = function (t) { return String(t || '').replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, '').replace(/\s+/g, ' ').trim(); };
     var others = function () { var u = mine(); return Object.keys(ros).map(function (k) { return ros[k]; }).filter(function (p) { return !u || p.uid !== u.uid; }); };

@@ -17,7 +17,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=2';
+const V = '?v=3';
 const money = v => (v < 0 ? '-' : '') + Math.floor(Math.abs(v)).toLocaleString('az').replace(/\u00a0/g, ' ');
 const money2 = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
 const hhmm = t => { const h = D.clockH(t), m = Math.floor((h % 1) * 60); return String(Math.floor(h)).padStart(2, '0') + ':' + String(m - m % 5).padStart(2, '0'); };

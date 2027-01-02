@@ -16,7 +16,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=1';
+const V = '?v=2';
 const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
 const lit = v => v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace('.', ',') + ' min L' : Math.round(v).toLocaleString('az').replace(/\u00a0/g, ' ') + ' L';
 const mmss = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
@@ -52,7 +52,7 @@ function fitFov() {
 }
 fitFov();
 const FOG = new THREE.Color(0xc8d2d4);
-scene.fog = new THREE.FogExp2(FOG.clone(), 0.0085);
+scene.fog = new THREE.FogExp2(FOG.clone(), 0.0055);
 const hemi = new THREE.HemisphereLight(0xdbe6ff, 0x5a5236, 0.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffdcb0, 2.7);
 const SUN0 = new THREE.Vector3(Math.cos(120 * PI / 180 + PI / 2) * Math.cos(13 * PI / 180), Math.sin(13 * PI / 180) + 0.22, -Math.sin(120 * PI / 180 + PI / 2) * Math.cos(13 * PI / 180)).normalize();   // Blender səhnəsindəki səhər günəşi (bir az hündür)
@@ -225,7 +225,7 @@ function dryTerrain(dt) {
 let bedTex = null, labTex = null, bedDirty = true, bedT = 0;
 const waterU = {
   tN: { value: null }, tBed: { value: null }, tLab: { value: null }, tEnv: { value: null }, uTime: { value: 0 }, uClean: { value: 0 },
-  uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color(0xffe0b0) }, uFog: { value: FOG.clone() }, uFogD: { value: 0.0085 },
+  uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color(0xffe0b0) }, uFog: { value: FOG.clone() }, uFogD: { value: 0.0055 },
   uGrid: { value: new THREE.Vector4(F.X0, F.Z0, F.D, F.N) }
 };
 const WATER_VS = `varying vec3 vW;
@@ -234,7 +234,7 @@ const WATER_FS = `uniform sampler2D tN, tBed, tLab, tEnv; uniform float uTime, u
 varying vec3 vW;
 void main(){
   vec2 g = ((vW.xz - uGrid.xy) / uGrid.z + 0.5) / uGrid.w;
-  float bed = texture2D(tBed, g).r, depth = uLevel - bed;
+  float bed = texture2D(tBed, g).r - 10.0, depth = uLevel - bed;
   if (depth <= 0.0 || g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) discard;
   float lab = texture2D(tLab, g).r * 255.0;
   if (lab > 200.0) discard;
@@ -247,12 +247,12 @@ void main(){
   vec3 R = reflect(-Vd, n); R.y = abs(R.y);
   vec2 ruv = vec2(atan(R.z, R.x) / 6.2831853 + 0.5, asin(clamp(R.y, -1.0, 1.0)) / 3.14159265 + 0.5);
   vec3 refl = texture2D(tEnv, ruv).rgb;
-  vec3 deep = mix(vec3(0.035, 0.07, 0.045), vec3(0.01, 0.09, 0.14), uClean);
+  vec3 deep = mix(vec3(0.05, 0.11, 0.08), vec3(0.02, 0.12, 0.17), uClean);
   vec3 shallow = mix(vec3(0.2, 0.16, 0.09), vec3(0.12, 0.32, 0.34), uClean);
   float dk = 1.0 - exp(-depth * (1.9 - uClean * 0.9));
   vec3 body = mix(shallow, deep, dk);
   float spec = pow(max(dot(R, uSun), 0.0), 240.0) * 4.0;
-  vec3 col = mix(body, refl, fres * 0.85) + uSunCol * spec;
+  vec3 col = mix(body, refl, 0.22 + fres * 0.65) + uSunCol * spec;
   float foamN = texture2D(tN, vW.xz * 0.6 + uTime * 0.04).z;
   float foam = (1.0 - smoothstep(0.0, 0.09, depth)) * smoothstep(0.55, 0.9, foamN + 0.3);
   col = mix(col, vec3(0.82, 0.8, 0.7), foam * 0.55);
@@ -280,7 +280,7 @@ function buildWater() {
   D.BASINS.forEach((b, i) => mk(i, b.c[0] - b.r * 1.35, b.c[0] + b.r * 1.35, b.c[1] - b.r * 1.35, b.c[1] + b.r * 1.35));
 }
 function syncBed() {
-  const a = bedTex.image.data; for (let k = 0; k < a.length; k++) a[k] = THREE.DataUtils.toHalfFloat(F.rock[k] + G.sl[k]);
+  const a = bedTex.image.data; for (let k = 0; k < a.length; k++) a[k] = THREE.DataUtils.toHalfFloat(F.rock[k] + G.sl[k] + 10.0);   // +10: həmişə müsbət
   bedTex.needsUpdate = true; bedDirty = false;
 }
 let refill = 0;      // oyunun sonu: göl təmiz su ilə dolur (0..1)
@@ -300,23 +300,24 @@ function buildSky() {
   scene.environment = pm.fromEquirectangular(T.env).texture; scene.environmentIntensity = 0.55; pm.dispose();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 40, 20), new THREE.MeshBasicMaterial({ map: T.sky, side: THREE.BackSide, fog: false, depthWrite: false }));
   sky.rotation.y = -PI / 2; sky.renderOrder = -1; scene.add(sky);
+  vmScene.environment = scene.environment; vmScene.environmentIntensity = 0.7;   // əldəki metal alətlər qara görünməsin
   sun.position.copy(SUN0).multiplyScalar(80);
   // səhər dumanı: Blender-də həcmli səpilmədən çəkilmiş duman şəkli, su üstündə yavaş sürünən kartlar
   const mm = new THREE.SpriteMaterial({ map: T.mist, transparent: true, depthWrite: false, opacity: 0.35, color: 0xf4f1ea, fog: true });
   const r = D.rng(99);
-  for (let i = 0; i < (HI ? 34 : 20); i++) {
+  for (let i = 0; i < (HI ? 16 : 10); i++) {
     const s = new THREE.Sprite(mm.clone()); const a = r() * 6.28, e = Math.sqrt(r()) * 0.9;
-    const o = { s, x: Math.cos(a) * D.LAKE.rx * e, z: Math.sin(a) * D.LAKE.rz * e, vx: 0.15 + r() * 0.25, vz: (r() - 0.5) * 0.15, sz: 9 + r() * 9, op: 0.18 + r() * 0.2 };
-    s.scale.set(o.sz, o.sz * 0.4, 1); scene.add(s); mist.push(o);
+    const o = { s, x: Math.cos(a) * D.LAKE.rx * e, z: Math.sin(a) * D.LAKE.rz * e, vx: 0.15 + r() * 0.25, vz: (r() - 0.5) * 0.15, sz: 6 + r() * 6, op: 0.08 + r() * 0.1 };
+    s.scale.set(o.sz, o.sz * 0.25, 1); scene.add(s); mist.push(o);
   }
 }
 function syncMist(dt) {
   const L = S.top > 0.01 ? G.L.top : null;
   for (const o of mist) {
     o.x += o.vx * dt; o.z += o.vz * dt; if (o.x > D.LAKE.rx) o.x -= D.LAKE.rx * 2;
-    const k = G.cell(o.x, o.z), w = wlv(k), b = G.height(o.x, o.z), y = Math.max(w, b) + 0.6;
+    const k = G.cell(o.x, o.z), w = wlv(k), b = G.height(o.x, o.z), y = Math.max(w, b) + 0.35;
     o.s.position.set(o.x, y, o.z);
-    const d = Math.hypot(o.x - me.x, o.z - me.z); o.s.material.opacity = o.op * clamp((d - 4) / 10, 0, 1) * (L !== null || w > b ? 1 : 0.45) * (1 - refill * 0.6);
+    const d = Math.hypot(o.x - me.x, o.z - me.z); o.s.material.opacity = o.op * clamp((d - 8) / 14, 0, 1) * clamp((70 - d) / 30, 0, 1) * (L !== null || w > b ? 1 : 0.45) * (1 - refill * 0.6);
   }
 }
 
@@ -556,8 +557,8 @@ const TIER_COL = ['#2f7fc0', '#2f7fc0', '#d9402a', '#2fa85a', '#e0a020', '#7a40c
 let vm = {};
 function setupViewModel() {
   const add = (name, pos, rot) => { const o = clone(name); o.position.set(...pos); o.rotation.set(...rot); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = false; } }); o.visible = false; vmCam.add(o); return o; };
-  vm.bucket = add('VBucket', [0.38, -0.5, -0.62], [0.2, 0.3, 0]); vm.water = part(vm.bucket, 'VBucket_Water');
-  vm.hand = add('VHandPump', [0.36, -0.62, -0.58], [0.3, 0, -0.15]); vm.handle = part(vm.hand, 'VHandPump_Handle');
+  vm.bucket = add('VBucket', [0.34, -0.46, -0.78], [0.25, 0.3, 0]); vm.bucket.scale.setScalar(0.62); vm.water = part(vm.bucket, 'VBucket_Water');
+  vm.hand = add('VHandPump', [0.34, -0.6, -0.7], [0.3, 0, -0.15]); vm.hand.scale.setScalar(0.8); vm.handle = part(vm.hand, 'VHandPump_Handle');
   vm.noz = add('VNozzle', [0.3, -0.36, -0.55], [0.08, PI + 0.12, 0]);
   vm.nozPaint = []; vm.noz.traverse(m => { if (m.isMesh && m.material && m.material.name === 'M_Paint') { m.material = m.material.clone(); vm.nozPaint.push(m.material); } });
   vm.tier = -1;
@@ -569,8 +570,8 @@ function syncViewModel(dt, t) {
   }
   me.use = Math.max(0, Math.min(1, me.use + (useOn ? dt * 6 : -dt * 4)));
   const b = Math.sin(me.bob) * 0.015, b2 = Math.abs(Math.cos(me.bob)) * 0.012, u = me.use;
-  if (S.tool === 0) { const dip = u * (0.5 + 0.5 * Math.sin(t * 7)); vm.bucket.position.set(0.38 + b, -0.5 + b2 - dip * 0.22, -0.62 - dip * 0.15); vm.bucket.rotation.set(0.2 + dip * 0.9, 0.3, 0); if (vm.water) { const f = me.tw + me.tm > 0 ? Math.min(1, (me.tw + me.tm) / cap()) : 0; vm.water.visible = f > 0.02; vm.water.position.y = 0.04 + f * 0.24; vm.water.material.color.set(me.tm > me.tw ? 0x4a3a22 : 0x4a7060); } }
-  else if (S.tool === 1) { vm.hand.position.set(0.36 + b, -0.62 + b2, -0.58); if (vm.handle) vm.handle.position.y = 0.64 + (u ? (0.5 + 0.5 * Math.sin(t * 9)) * 0.14 : 0.1) - 0.64 + 0.64; }
+  if (S.tool === 0) { const dip = u * (0.5 + 0.5 * Math.sin(t * 7)); vm.bucket.position.set(0.34 + b, -0.46 + b2 - dip * 0.16, -0.78 - dip * 0.1); vm.bucket.rotation.set(0.25 + dip * 0.9, 0.3, 0); if (vm.water) { const f = me.tw + me.tm > 0 ? Math.min(1, (me.tw + me.tm) / cap()) : 0; vm.water.visible = f > 0.02; vm.water.position.y = 0.04 + f * 0.24; vm.water.material.color.set(me.tm > me.tw ? 0x4a3a22 : 0x4a7060); } }
+  else if (S.tool === 1) { vm.hand.position.set(0.34 + b, -0.6 + b2, -0.7); if (vm.handle) vm.handle.position.y = 0.64 + (u ? (0.5 + 0.5 * Math.sin(t * 9)) * 0.14 : 0.1) - 0.64 + 0.64; }
   else { const j = u * 0.006 * Math.sin(t * 60); vm.noz.position.set(0.3 + b + j, -0.36 + b2 + j, -0.55 + u * 0.04); }
 }
 

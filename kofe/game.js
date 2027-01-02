@@ -9,6 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Timer } from 'three/addons/misc/Timer.js';
 import * as D from './data.js';
 import * as Sim from './sim.js';
+import * as H from './humans.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -16,7 +17,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=1';
+const V = '?v=2';
 const money = v => (v < 0 ? '-' : '') + Math.floor(Math.abs(v)).toLocaleString('az').replace(/\u00a0/g, ' ');
 const money2 = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
 const hhmm = t => { const h = D.clockH(t), m = Math.floor((h % 1) * 60); return String(Math.floor(h)).padStart(2, '0') + ':' + String(m - m % 5).padStart(2, '0'); };
@@ -41,7 +42,7 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { $('ldT').textContent = 'Bu cihazda 3D qrafika (WebGL) işləmir.'; throw e; }
 renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
@@ -55,18 +56,18 @@ function fitFov() {
   for (const c of [camera, vmCam]) { c.aspect = a; c.fov = c === vmCam ? Math.min(v, 75) : v; c.updateProjectionMatrix(); }
 }
 fitFov();
-const FOG = new THREE.Color(0xd9ccb4);
-scene.fog = new THREE.FogExp2(FOG.clone(), 0.016);
-const hemi = new THREE.HemisphereLight(0xfff2e0, 0x5a4634, 0.55); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffe0bc, 2.6);
+const FOG = new THREE.Color(0xdde7ee);            // yüngül, sərin səhər havası (əvvəl qalın sarı duman idi)
+scene.fog = new THREE.FogExp2(FOG.clone(), 0.0065);
+const hemi = new THREE.HemisphereLight(0xeef4ff, 0x9a8c78, 0.95); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff6ea, 2.9);
 const SUN0 = new THREE.Vector3(Math.cos(200 * PI / 180 + PI / 2) * Math.cos(32 * PI / 180), Math.sin(32 * PI / 180), -Math.sin(200 * PI / 180 + PI / 2) * Math.cos(32 * PI / 180)).normalize();   // Blender səhnəsindəki günorta günəşi
 sun.castShadow = true; sun.shadow.mapSize.set(HI ? 2048 : 1024, HI ? 2048 : 1024);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 120 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 // qəhvəxananın içində isti işıq (kölgəsiz, telefonda yüngül)
-const inLights = [[-3, 2.6, -7.2], [3, 2.6, -7.2], [-1, 2.6, -12.2]].map(p => { const l = new THREE.PointLight(0xffc88a, HI ? 7 : 6, 11, 1.6); l.position.set(...p); scene.add(l); return l; });
-const vmHemi = new THREE.HemisphereLight(0xfff2e0, 0x5a4634, 1.1), vmSun = new THREE.DirectionalLight(0xffe0bc, 1.6); vmSun.position.set(0.4, 1, 0.6);
+const inLights = [[-3, 2.6, -7.2], [3, 2.6, -7.2], [-1, 2.6, -12.2]].map(p => { const l = new THREE.PointLight(0xffe6c8, HI ? 5 : 4.5, 11, 1.6); l.position.set(...p); scene.add(l); return l; });
+const vmHemi = new THREE.HemisphereLight(0xf4f6ff, 0x8a7a66, 1.2), vmSun = new THREE.DirectionalLight(0xfff6ea, 1.7); vmSun.position.set(0.4, 1, 0.6);
 vmScene.add(vmHemi, vmSun);
 window.GL = { renderer, scene, camera };
 let composer = null, bloom = null;
@@ -83,16 +84,24 @@ addEventListener('resize', () => { fitFov(); renderer.setSize(innerWidth, innerH
 
 /* ---------- yükləmə ---------- */
 const prog = {};
-const NLOAD = 7;
+const NLOAD = 7 + H.LOOKS.length + 2;
 const bar = () => { const v = Object.values(prog); $('ldB').style.width = Math.round(v.reduce((a, b) => a + b, 0) / NLOAD * 100) + '%'; };
 const gl = new GLTFLoader(), tl = new THREE.TextureLoader();
 const loadGLB = (u, k) => new Promise((res, rej) => gl.load(u + V, g => { prog[k] = 1; bar(); res(g); }, x => { if (x.total) { prog[k] = x.loaded / x.total; bar(); } }, rej));
 const loadTex = (u, k, srgb = true) => new Promise((res, rej) => tl.load(u + V, t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; prog[k] = 1; bar(); res(t); }, undefined, rej));
 let propsG, T = {};
+const HUM = { tpl: [], pelv: [], clips: {} };
 async function load() {
   const A = 'assets/';
   const r = await Promise.all([loadGLB(A + 'props.glb', 'p'), loadTex(A + 'env.jpg', 'e'), loadTex(A + 'sky.jpg', 'k'), loadTex(A + 'steam.png', 's'), loadTex(A + 'smoke.png', 'm'), loadTex(A + 'tip.png', 't')]);
   [propsG, T.env, T.sky, T.steam, T.smoke, T.tip] = r;
+  // real-looking people (Microsoft Rocketbox, MIT)
+  const hu = await Promise.all([loadGLB(A + 'humans/anims_m.glb', 'am'), loadGLB(A + 'humans/anims_f.glb', 'af'), ...H.LOOKS.map(([id]) => loadGLB(A + 'humans/' + id + '.glb', 'h' + id))]);
+  HUM.clips.m = H.prepClips(hu[0]); HUM.clips.f = H.prepClips(hu[1]);
+  H.LOOKS.forEach(([id, sex], i) => {
+    const t = H.makeTemplate(hu[i + 2], sex, HUM.clips[sex]); t.updateMatrixWorld(true);
+    const pb = H.boneMap(t).pelvis; HUM.tpl.push(t); HUM.pelv.push(pb ? pb.getWorldPosition(new THREE.Vector3()).y : 0.95);
+  });
   prog.f = 1; bar();
 }
 
@@ -107,6 +116,11 @@ function setupProtos() {
     if (m.name === 'M_Glass') { m.transparent = true; m.opacity = 0.28; m.depthWrite = false; m.roughness = 0.05; m.envMapIntensity = 1.4; }
     if (/M_Chrome|M_Steel|M_Marble|M_Tiles|M_MachineRed|M_Ceramic/.test(m.name)) m.envMapIntensity = 1.2;
     if (m.name === 'M_Puddle') { m.roughness = 0.04; m.transparent = true; m.opacity = 0.85; }
+    // daha açıq, rəngli küçə: kiçik daşlar, açıq daş fasadlar
+    const rep = (k) => { for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t && !t.userData.rep) { t.repeat.multiplyScalar(k); t.userData.rep = 1; } };
+    if (m.name === 'M_Cobble') { rep(2.2); m.color.setScalar(1.45); }
+    if (m.name === 'M_Lime' || m.name === 'M_Slab') { rep(1.8); m.color.multiplyScalar(1.18); }
+    if (m.name === 'M_Brick') m.color.multiplyScalar(1.12);
   });
 }
 const part = (root, n) => root.getObjectByName(n);
@@ -164,6 +178,8 @@ const seat = () => N.on ? N.me : 0;
 const ents = { tables: null, chairs: null, cups: null, dirty: null, lamps: null, trees: null, guests: new Map(), keepers: [], shopMark: [], items: new Map(), puddles: new Map() };
 const W = {};          // stansiyaların canlı hissələri
 let colliders = [], tableC = [], tablesKey = '';
+// fasad rəngləri: krem, açıq göy, nanə, şaftalı, açıq sarı, yasəmən, ağ, terrakota-çəhrayı
+const FACADES = ['#fff3dc', '#dfeaf4', '#e2f0e2', '#ffe1cc', '#fff0b8', '#ebe0f2', '#ffffff', '#f7d2c8'];
 function buildWorld() {
   // yerində qurulmuş hər şey (küçə, qəhvəxana, avadanlıq)
   for (const [n, o] of Object.entries(Wd)) scene.add(o);
@@ -177,20 +193,20 @@ function buildWorld() {
   scene.environment = pm.fromEquirectangular(T.env).texture; scene.environmentIntensity = 0.7; vmScene.environment = scene.environment; pm.dispose();
   // qonşu dükanlar
   D.SHOPS.forEach((sh, i) => {
-    const o = clone(i % 2 ? 'Shop2' : 'Shop1', { M_Awning: sh.col });
+    const o = clone(i % 2 ? 'Shop2' : 'Shop1', { M_Awning: sh.col, M_Lime: FACADES[i % FACADES.length] });
     const [dx, dz] = D.shopDoor(sh); const off = (i % 2 ? 1 : -1) * 0.6;            // qapı fasadda bir az yanda
     o.position.set(sh.x - (sh.s === 'N' ? off : -off), 0, dz); o.rotation.y = sh.s === 'N' ? 0 : PI;
     const sg = part(o, (i % 2 ? 'Shop2' : 'Shop1') + '_Sign'); if (sg) { sg.material = sg.material.clone(); sg.material.map = signTex(sh.n.toUpperCase(), sh.who, '#f4ecd8', sh.col); sg.material.color.set(0xffffff); }
     scene.add(o);
   });
   const dec = D.decor();
-  dec.fillers.forEach(([cx, side, w]) => { const o = clone('House1'); o.position.set(cx, 0, side === 'N' ? D.STREET.zN : D.STREET.zS); o.rotation.y = side === 'N' ? 0 : PI; o.scale.x = w / 4; scene.add(o); });
+  dec.fillers.forEach(([cx, side, w], j) => { const o = clone('House1', { M_Lime: FACADES[(j * 3 + 5) % FACADES.length] }); o.position.set(cx, 0, side === 'N' ? D.STREET.zN : D.STREET.zS); o.rotation.y = side === 'N' ? 0 : PI; o.scale.x = w / 4; scene.add(o); });
   const inst = (name, L, rot) => { const I = makeInst(name, L.length); L.forEach((p, i) => I.set(i, mat4(p[0], 0, p[1], rot ? p[2] : (p[0] * 1.7) % 6))); I.done(L.length); return I; };
   ents.lamps = inst('LampPost', dec.lamps, false); ents.trees = inst('Tree', dec.trees, false);
   inst('Bench', dec.benches, true); inst('Planter', dec.planters, true);
   // masalar və stullar (alınan masaya görə görünür)
   ents.tables = makeInst('Table', 10); ents.chairs = makeInst('Chair', 20);
-  ents.cups = makeInst('Cup', 28, false); ents.cups.meshes.forEach(m => { if (m.material.name === 'M_Crema') m.visible = false; });
+  ents.cups = makeInst('Cup', 28, false); ents.cups.meshes.forEach(m => { if (/M_Crema|M_Coffee/.test(m.material.name)) m.visible = false; });
   ents.dirty = makeInst('CupDirty', 90, false);
   // lövhələr
   Wd.W_CafeSign.material = Wd.W_CafeSign.material.clone(); Wd.W_CafeSign.material.color.set(0xffffff);
@@ -203,7 +219,7 @@ function buildWorld() {
   W.potCoffee = part(Wd.W_Pot, 'W_Pot_Coffee'); W.potL = em(part(Wd.W_Pot, 'W_Pot_L'));
   W.ovenGlow = em(part(Wd.W_Oven, 'W_Oven_Glow')); W.lid = part(Wd.W_Toster, 'W_Toster_Lid');
   W.fridgeL = part(Wd.W_Fridge, 'W_Fridge_Light');
-  W.groupCup = D.GROUP_X.map(x => { const c = clone('Cup'); c.position.set(x, 0.93, ST_Z(-13.28)); scene.add(c); return c; });
+  W.groupCup = D.GROUP_X.map(x => { const c = clone('CupEsp'); c.position.set(x, 0.93, ST_Z(-13.28)); scene.add(c); return c; });
   W.ovenIt = [0, 1].map(i => { const a = clone('Croissant'), b = clone('Burnt'); [a, b].forEach(o => { o.position.set(D.ST.oven.x - 0.18 + i * 0.36, 1.0, -13.45); o.visible = false; scene.add(o); }); return [a, b]; });
   W.tostIt = [clone('Sandwich'), clone('Burnt')]; W.tostIt.forEach(o => { o.position.set(D.ST.toster.x, 1.04, -13.5); o.scale.setScalar(0.8); o.visible = false; scene.add(o); });
   W.gauge = gaugeSprite(); W.gauge.position.set(D.ST.steamer.x, 1.75, -13.35); scene.add(W.gauge);
@@ -222,7 +238,7 @@ function setColliders() {
 let rays = [], dust = null;
 function buildRays() {
   const tex = canvasTex(64, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,236,200,0.9)'); gr.addColorStop(1, 'rgba(255,236,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); const gx = g.createLinearGradient(0, 0, w, 0); gx.addColorStop(0, 'rgba(0,0,0,1)'); gx.addColorStop(0.5, 'rgba(0,0,0,0)'); gx.addColorStop(1, 'rgba(0,0,0,1)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = gx; g.fillRect(0, 0, w, h); });
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   for (const x of [-4.6, -3.4, -2.2, 2.2, 3.4, 4.6]) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.6), mat); m.position.set(x, 1.5, -5.4); m.rotation.set(-0.62, 0.28 * Math.sign(x), 0); scene.add(m); rays.push(m);
   }
@@ -230,7 +246,7 @@ function buildRays() {
   for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 11; pos[i * 3 + 1] = 0.3 + Math.random() * 3; pos[i * 3 + 2] = -4.5 - Math.random() * 9; }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const dt = canvasTex(32, 32, (c, w) => { const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,240,210,1)'); gr.addColorStop(1, 'rgba(255,240,210,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, w); });
-  dust = new THREE.Points(g, new THREE.PointsMaterial({ map: dt, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  dust = new THREE.Points(g, new THREE.PointsMaterial({ map: dt, size: 0.035, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
   scene.add(dust);
 }
 function syncAir(t, dt) {
@@ -238,7 +254,7 @@ function syncAir(t, dt) {
   for (let i = 0; i < p.length; i += 3) { p[i + 1] += dt * 0.05 * Math.sin(t * 0.3 + i); p[i] += dt * 0.03 * Math.cos(t * 0.2 + i * 0.7); if (p[i + 1] > 3.4) p[i + 1] = 0.3; }
   a.needsUpdate = true;
   const day = D.clockH(S.clock); const k = S.phase === 'open' ? clamp(1 - Math.abs(day - 14) / 7, 0.3, 1) : 0.6;
-  rays.forEach((r, i) => { r.material.opacity = 0.1 + 0.06 * k + 0.02 * Math.sin(t * 0.7 + i); });
+  rays.forEach((r, i) => { r.material.opacity = 0.04 + 0.03 * k + 0.01 * Math.sin(t * 0.7 + i); });
 }
 
 /* ---------- köpük göstəricisi: buxarlayıcının üstündə hamının gördüyü zolaq ---------- */
@@ -341,7 +357,7 @@ const Sfx = (() => {
 /* ---------- oyunçu: birinci şəxs ---------- */
 const me = { x: D.SPAWN[0], z: D.SPAWN[1], yaw: 0, pitch: -0.12, bob: 0 };
 const inp = { x: 0, y: 0, run: 0, use: false };
-window.GL.me = me; window.GL.sim = () => G; window.GL.inp = inp; window.GL.dbg = () => ({ target, paused, panOpen, S });
+window.GL.me = me; window.GL.sim = () => G; window.GL.inp = inp; window.GL.dbg = () => ({ target, paused, panOpen, S }); window.GL.ents = ents;
 const keys = {};
 let started = false, paused = true, panOpen = false;
 function look(dx, dy) { me.yaw -= dx * 0.0023 * SV.sens; me.pitch = clamp(me.pitch - dy * 0.0023 * SV.sens, -1.35, 1.25); }
@@ -369,17 +385,15 @@ function move(dt) {
 }
 
 /* ---------- sini (birinci şəxsdə görünən) ---------- */
-const ITEM_PROTO = { esp: 'Cup', ame: 'Cup', lat: 'CupLatte', kap: 'CupCap', lim: 'Glass', kru: 'Croissant', sen: 'Sandwich', x: 'Burnt', d: 'CupDirty' };
+const ITEM_PROTO = { esp: 'CupEsp', ame: 'Cup', lat: 'CupLatte', kap: 'CupCap', lim: 'Glass', kru: 'Croissant', sen: 'Sandwich', x: 'Burnt', d: 'CupDirty' };
 function itemMesh(k) {
-  const o = clone(ITEM_PROTO[k] || 'Cup');
-  const cof = part(o, 'Cup_Coffee'); if (cof) { cof.material = cof.material.clone(); cof.material.color.set(k === 'ame' ? 0x2a160c : 0x9a6a3a); }
-  return o;
+  return clone(ITEM_PROTO[k] || 'Cup');
 }
 let vm = { tray: null, key: '', items: [] };
 const SLOT = [[-0.09, -0.06], [0.09, -0.06], [-0.09, 0.09], [0.09, 0.09], [0, -0.16], [0, 0.17]];
 function setupViewModel() {
   vm.tray = clone('VTray'); vm.tray.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = false; });
-  vm.root = new THREE.Group(); vm.root.add(vm.tray); vm.root.position.set(0.16, -0.36, -0.55); vm.root.rotation.set(0.32, 0, 0); vmCam.add(vm.root);
+  vm.root = new THREE.Group(); vm.root.add(vm.tray); vm.root.scale.setScalar(0.7); vm.root.position.set(0.2, -0.3, -0.6); vm.root.rotation.set(0.55, 0, 0); vmCam.add(vm.root);
 }
 function syncViewModel(dt, t) {
   const Tr = S.tr[seat()] || [];
@@ -391,31 +405,55 @@ function syncViewModel(dt, t) {
   }
   vm.bump = Math.max(0, (vm.bump || 0) - dt * 4);
   const mv = Math.hypot(inp.x, inp.y) > 0.1 && !paused;
-  vm.root.position.set(0.16 + (mv ? Math.sin(me.bob) * 0.01 : 0), -0.36 + (mv ? Math.abs(Math.cos(me.bob)) * 0.012 : 0) - vm.bump * 0.03, -0.55);
+  vm.root.position.set(0.2 + (mv ? Math.sin(me.bob) * 0.008 : 0), -0.3 + (mv ? Math.abs(Math.cos(me.bob)) * 0.01 : 0) - vm.bump * 0.025, -0.6);
   vm.root.visible = !paused;
 }
 
-/* ---------- müştərilər, qonşular, şagird, dostlar (Blender adamı, rəngləri fərqli) ---------- */
-const SHIRTS = ['#c84a3a', '#3a7ac8', '#3aa86a', '#d9a520', '#8a4ab0', '#e07a3a', '#2a8a8a', '#d04a8a', '#6a7a3a', '#f0f0e8'];
-const PANTS = ['#2a3040', '#4a3a2a', '#3a3a3a', '#5a5a6a', '#2a4a3a', '#6a5040'];
-const SKINS = ['#e8b894', '#d9a37a', '#c08a60', '#a87050', '#f0c8a8'];
-const HAIRS = ['#1a120a', '#3a2414', '#6a4a2a', '#9a7a5a', '#c8c0b0', '#2a1a10'];
-function person(seed, staff, shirt) {
+/* ---------- müştərilər, qonşular, şagird, dostlar (real insan modelləri: Microsoft Rocketbox, MIT) ---------- */
+const _pF = new THREE.Vector3(), _pL = new THREE.Vector3(), _pD = new THREE.Vector3(0, -1, 0), _pU = new THREE.Vector3(0, 1, 0), _pQ = new THREE.Quaternion(), _pT = new THREE.Vector3();
+const dir = (...k) => { _pT.set(0, 0, 0); for (let i = 0; i < k.length; i += 2) _pT.addScaledVector(k[i], k[i + 1]); return _pT.clone(); };
+function person(seed, look) {
   const r = n => { seed = (seed * 9301 + 49297) % 233280; return Math.floor(seed / 233280 * n); };
-  const o = clone('Guest', { M_Shirt: shirt || SHIRTS[r(SHIRTS.length)], M_Pants: PANTS[r(PANTS.length)], M_Skin: SKINS[r(SKINS.length)], M_Hair: HAIRS[r(HAIRS.length)] });
-  if (staff) { const a = clone('Apron'); o.add(a); }
-  const s = 0.92 + r(16) / 100; o.scale.setScalar(s);
-  o.userData = { head: part(o, 'Guest_Head'), al: part(o, 'Guest_ArmL'), ar: part(o, 'Guest_ArmR'), ll: part(o, 'Guest_LegL'), lr: part(o, 'Guest_LegR'), ph: Math.random() * 6 };
+  const li = look !== undefined ? look : r(H.LOOKS.length - 1);
+  const h = H.instantiate(HUM.tpl[li], HUM.clips[H.LOOKS[li][1]]);
+  const o = h.o; o.scale.setScalar(0.95 + r(8) / 100);
+  if (!HI) o.traverse(m => { if (m.isMesh) m.castShadow = false; });       // telefonda kölgə hesabı yüngül olsun
+  o.userData = { h, li, pelv: HUM.pelv[li], ph: Math.random() * 6, lt: -1 };
   scene.add(o); return o;
 }
 function pose(o, mode, t) {
-  const u = o.userData;
-  const sw = mode === 'walk' ? Math.sin(t * 9 + u.ph) * 0.55 : 0;
-  u.ll.rotation.x = mode === 'sit' ? -PI / 2 : sw; u.lr.rotation.x = mode === 'sit' ? -PI / 2 : -sw;
-  u.al.rotation.x = mode === 'sit' ? -0.9 : mode === 'wave' ? -2.6 + Math.sin(t * 8) * 0.3 : mode === 'work' ? -1.1 + Math.sin(t * 10) * 0.25 : -sw * 0.8;
-  u.ar.rotation.x = mode === 'sit' ? -0.9 : mode === 'work' ? -1.1 - Math.sin(t * 10) * 0.25 : mode === 'carry' ? -1.3 : sw * 0.8;
-  u.head.rotation.y = mode === 'sit' ? Math.sin(t * 0.5 + u.ph) * 0.3 : 0;
+  const u = o.userData, h = u.h, dt = u.lt < 0 ? 0 : clamp(t - u.lt, 0, 0.1); u.lt = t;
+  const clip = /walk/.test(mode) ? 'Walk' : 'Idle';
+  if (h.cur !== clip) {
+    const a = h.actions[clip]; if (!a) return;
+    if (h.cur) { h.actions[h.cur].fadeOut(0.25); a.reset().fadeIn(0.25).play(); } else { a.play(); a.time = u.ph % a.getClip().duration; }
+    h.cur = clip;
+  }
+  h.mixer.update(dt);
+  if (mode === 'walk' || mode === 'stand') return;
+  o.updateMatrixWorld(true);
+  const B = h.bones; o.getWorldQuaternion(_pQ);
+  const F = _pF.set(0, 0, 1).applyQuaternion(_pQ), L = _pL.set(1, 0, 0).applyQuaternion(_pQ), D_ = _pD, U = _pU;
+  if (mode === 'sit') {
+    // budlar irəli, baldırlar aşağı, qollar masanın üstündə
+    H.aimBone(B.lThigh, B.lCalf, dir(F, 1, D_, 0.06, L, 0.1)); H.aimBone(B.lCalf, B.lFoot, dir(D_, 1, F, 0.12));
+    H.aimBone(B.rThigh, B.rCalf, dir(F, 1, D_, 0.06, L, -0.1)); H.aimBone(B.rCalf, B.rFoot, dir(D_, 1, F, 0.12));
+    const sw = Math.sin(t * 0.7 + u.ph) * 0.08;
+    H.aimBone(B.lUp, B.lFore, dir(D_, 1, F, 0.7, L, 0.12)); H.aimBone(B.lFore, B.lHand, dir(F, 1, D_, 0.1, L, -0.35 + sw));
+    H.aimBone(B.rUp, B.rFore, dir(D_, 1, F, 0.7, L, -0.12)); H.aimBone(B.rFore, B.rHand, dir(F, 1, D_, 0.1, L, 0.35 - sw));
+    if (B.head) { const lk = Math.sin(t * 0.5 + u.ph) * 0.35; H.aimBone(B.neck, B.head, dir(U, 1, L, lk * 0.3, F, 0.08)); }
+  } else if (mode === 'wave') {
+    H.aimBone(B.rUp, B.rFore, dir(U, 0.55, L, -0.8, F, 0.25)); H.aimBone(B.rFore, B.rHand, dir(U, 1, L, -0.25 + Math.sin(t * 9) * 0.45, F, 0.1));
+  } else if (mode === 'work') {
+    const w = Math.sin(t * 9) * 0.25;
+    H.aimBone(B.lUp, B.lFore, dir(D_, 1, F, 0.6, L, 0.1)); H.aimBone(B.lFore, B.lHand, dir(F, 1, D_, 0.45, L, -0.3 + w));
+    H.aimBone(B.rUp, B.rFore, dir(D_, 1, F, 0.6, L, -0.1)); H.aimBone(B.rFore, B.rHand, dir(F, 1, D_, 0.45, L, 0.3 + w));
+  } else if (mode === 'carry' || mode === 'walkcarry') {
+    H.aimBone(B.lUp, B.lFore, dir(D_, 1, F, 0.55, L, 0.15)); H.aimBone(B.lFore, B.lHand, dir(F, 1, L, -0.35, U, 0.05));
+    H.aimBone(B.rUp, B.rFore, dir(D_, 1, F, 0.55, L, -0.15)); H.aimBone(B.rFore, B.rHand, dir(F, 1, L, 0.35, U, 0.05));
+  }
 }
+const sitY = o => 0.5 - o.userData.pelv * o.scale.y;     // çanaq stulun oturacağında
 // müştəri yolu: küçənin ucu -> qapı -> masa
 function custPath(c, k) {
   const t = D.TABLES[c.tb], side = k ? 1 : -1, chair = [t[0] + side * 0.72, t[1]];
@@ -438,7 +476,7 @@ function syncCustomers(t) {
       let o = ents.guests.get(id); if (!o) { o = person(c.look + k * 77); ents.guests.set(id, o); }
       const tb = D.TABLES[c.tb], side = k ? 1 : -1;
       if (c.s === 0) { const p = along(custPath(c, k), 1 - c.t / c.t0); o.position.set(p[0], 0, p[1]); o.rotation.y = p[2]; pose(o, 'walk', t); }
-      else if (c.s === 1 || c.s === 2) { o.position.set(tb[0] + side * 0.72, -0.42 * o.scale.y, tb[1]); o.rotation.y = side > 0 ? -PI / 2 : PI / 2; pose(o, 'sit', t); }
+      else if (c.s === 1 || c.s === 2) { o.position.set(tb[0] + side * 0.84, sitY(o), tb[1]); o.rotation.y = side > 0 ? -PI / 2 : PI / 2; pose(o, 'sit', t); }
       else { const L = custPath({ tb: c.tb, from: 1 - c.from }, k).reverse(); const p = along(L, 1 - c.t / 12); o.position.set(p[0], 0, p[1]); o.rotation.y = p[2]; pose(o, 'walk', t); }
     }
   }
@@ -480,16 +518,16 @@ function markTex() { return canvasTex(128, 128, (g) => { g.fillStyle = '#ffcf4a'
 function buildKeepers() {
   const mt = markTex();
   D.SHOPS.forEach((sh, i) => {
-    const o = person(1000 + i * 37, false, sh.col); const [x, z] = D.shopSpot(sh);
+    const o = person(1000 + i * 37); const [x, z] = D.shopSpot(sh);
     o.position.set(x + 0.7, 0, z); o.rotation.y = sh.s === 'N' ? 0 : PI; o.visible = false; ents.keepers.push(o);
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, depthTest: true, transparent: true, fog: false })); m.scale.set(0.55, 0.55, 1); m.position.set(x, 2.7, z); m.visible = false; scene.add(m); ents.shopMark.push(m);
   });
-  ents.helper = person(4242, true, '#f0f0e8'); ents.helper.position.set(5.05, 0, -12.6); ents.helper.rotation.y = PI / 2; ents.helper.visible = false;
+  ents.helper = person(4242, H.LOOKS.length - 1); ents.helper.position.set(5.05, 0, -12.6); ents.helper.rotation.y = PI / 2; ents.helper.visible = false;
 }
 function syncKeepers(t) {
   S.sh.forEach((sh, i) => {
     const on = sh.s === 1; ents.keepers[i].visible = on; ents.shopMark[i].visible = on;
-    if (on) { pose(ents.keepers[i], sh.t < 6 ? 'wave' : 'stand', t); const k = 0.55 + 0.08 * Math.sin(t * 5 + i); ents.shopMark[i].scale.set(k, k, 1); ents.shopMark[i].position.y = 2.75 + Math.sin(t * 3 + i) * 0.08; }
+    if (on) { pose(ents.keepers[i], sh.t < 6 ? 'wave' : 'stand', t); const k = 0.55 + 0.08 * Math.sin(t * 5 + i); ents.shopMark[i].scale.set(k * 0.62, k * 0.62, 1); ents.shopMark[i].position.y = 3.75 + Math.sin(t * 3 + i) * 0.06; }
   });
   ents.helper.visible = S.b.helper > 0; if (ents.helper.visible) pose(ents.helper, S.sink > 0 ? 'work' : 'stand', t);
 }
@@ -687,7 +725,7 @@ function hud() {
   // sini
   const Tr = S.tr[seat()] || [], cap = G.trayCap();
   const wanted = target && (target.kind === 'serve' ? target.c.w : target.kind === 'deliver' ? S.sh[target.i].w : []);
-  let h = ''; for (let i = 0; i < cap; i++) { const x = Tr[i]; h += x ? `<i class="${wanted && wanted.includes(x[0]) ? 'want' : ''}"><b style="background:${itCol(x[0])}"></b>${esc(itName(x[0]).slice(0, 9))}</i>` : '<i class="e"></i>'; }
+  let h = ''; for (let i = 0; i < cap; i++) { const x = Tr[i]; h += x ? `<i class="${wanted && wanted.includes(x[0]) ? 'want' : ''}"><b style="background:${itCol(x[0])}"></b><s>${esc(itName(x[0]))}</s></i>` : '<i class="e"></i>'; }
   $('tray').innerHTML = h;
   // sifarişlər: qonşular
   const L = []; S.sh.forEach((o, i) => { if (o.s === 1) L.push([1 - o.t / G.SHOP_PAT(), i]); }); L.sort((x, y) => x[0] - y[0]);
@@ -818,8 +856,8 @@ function nameTag(t, col) {
 }
 function remote(i) {
   let r = remotes.get(i); if (r) return r;
-  const col = SEATC[i] || '#888', o = person(500 + i * 13, true, col);
-  const tray = clone('VTray'); tray.position.set(0.25, 1.05, -0.35); tray.scale.setScalar(1.2); o.add(tray);
+  const col = SEATC[i] || '#888', o = person(500 + i * 13, i % (H.LOOKS.length - 1));
+  const tray = clone('VTray'); tray.position.set(0, 1.02 / o.scale.y, 0.42 / o.scale.y); tray.scale.setScalar(1.1); o.add(tray);
   const seat_ = N.seats[i]; const tag = nameTag(seat_ ? seat_.name : 'Oyunçu', col); tag.position.y = 2.05; o.add(tag);
   r = { o, tray, tag, x: 0, z: 0, yaw: 0, tx: 0, tz: 0, tyaw: 0, seen: 0, name: seat_ ? seat_.name : '', key: '', items: [] };
   remotes.set(i, r); return r;
@@ -833,7 +871,7 @@ function syncRemotes(dt, t) {
     r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k;
     let d = r.tyaw - r.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); r.yaw += d * k;
     const mv = Math.hypot(r.x - ox, r.z - oz) / Math.max(dt, 1e-3);
-    r.o.position.set(r.x, 0, r.z); r.o.rotation.y = r.yaw + PI; pose(r.o, mv > 0.3 ? 'walk' : 'carry', t); if (mv > 0.3) r.o.userData.ar.rotation.x = -1.3;
+    r.o.position.set(r.x, 0, r.z); r.o.rotation.y = r.yaw + PI; pose(r.o, mv > 0.3 ? 'walkcarry' : 'carry', t);
     const Tr = S.tr[i] || [], key = Tr.map(x => x[0]).join(',');
     if (key !== r.key) { r.items.forEach(o => r.tray.remove(o)); r.items = Tr.map((x, j) => { const o = itemMesh(x[0]); const s = SLOT[j] || [0, 0]; o.position.set(s[0], 0.02, s[1]); r.tray.add(o); return o; }); r.key = key; }
   }

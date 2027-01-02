@@ -114,8 +114,8 @@ body.touch #how .kb{display:none}body:not(.touch) #how .tc{display:none}
 #rateBox{font-size:13px;white-space:nowrap}#rateBox .stars{color:var(--gold);letter-spacing:1px;font-size:14px}#rateBox .stars em{color:#5a4a30;font-style:normal}
 #lvlBox{min-width:104px}#lvlBox span{font-size:12px}#lvlBox b{color:var(--gold)}#lvlBox i{display:block;height:5px;background:#4a3f2a;border-radius:3px;margin-top:3px;overflow:hidden}#lvlBox u{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
 #tray{position:absolute;left:50%;bottom:calc(var(--sb) + 14px);transform:translateX(-50%);display:flex;gap:6px;background:var(--pan);border-radius:14px;padding:6px 8px;align-items:center}
-#tray i{width:46px;height:46px;border-radius:10px;background:#3a3020;display:flex;flex-direction:column;align-items:center;justify-content:center;font-style:normal;font-size:10px;font-weight:700;line-height:1.05;text-align:center;color:#fff;border:2px solid transparent}
-#tray i.e{opacity:.35}#tray i b{display:block;width:18px;height:18px;border-radius:50%;margin-bottom:2px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}#tray i.want{border-color:var(--gold)}
+#tray i{width:58px;height:50px;border-radius:10px;background:rgba(58,48,32,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;font-style:normal;font-size:9.5px;font-weight:700;line-height:1.05;text-align:center;color:#fff;border:2px solid transparent;padding:0 3px;box-sizing:border-box;overflow:hidden}#tray i s{text-decoration:none;display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tray i.e{background:transparent;border:2px dashed rgba(255,255,255,.28)}#tray i b{display:block;width:18px;height:18px;border-radius:50%;margin-bottom:2px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}#tray i.want{border-color:var(--gold)}
 #cupsB{font-size:13px}#cupsB.low{color:var(--red)}
 #orders{position:absolute;right:calc(var(--sr) + 10px);top:calc(var(--st) + 74px);display:flex;flex-direction:column;gap:5px;width:190px}
 #orders div{background:var(--pan);border-radius:10px;padding:5px 9px;font-size:12px;line-height:1.25;border-left:4px solid var(--c,#e0903a)}
@@ -128,5 +128,5 @@ body.touch #how .kb{display:none}body:not(.touch) #how .tc{display:none}
 .chip{display:inline-block;padding:2px 7px;border-radius:8px;background:#efe4c8;font-size:12px;font-weight:700;margin:2px 3px 0 0}
 #lbl div .w{display:flex;gap:4px;justify-content:center;margin-top:2px}#lbl div .w span{padding:1px 6px;border-radius:6px;font-size:11px;font-weight:800;color:#1a1008}
 #lbl div u{display:block;height:4px;border-radius:2px;background:#4a3f2a;margin-top:3px;overflow:hidden;text-decoration:none}#lbl div u s{display:block;height:100%;background:var(--ok);text-decoration:none}#lbl div.late u s{background:var(--red)}
-@media (orientation:landscape) and (max-height:520px){#orders{top:calc(var(--st) + 58px);width:160px}#orders div{padding:3px 7px;font-size:11px}#tray{bottom:calc(var(--sb) + 8px);padding:4px 6px}#tray i{width:40px;height:40px}#gauge{top:calc(50% + 48px)}}
+@media (orientation:landscape) and (max-height:520px){#orders{top:calc(var(--st) + 58px);width:160px}#orders div{padding:3px 7px;font-size:11px}#tray{bottom:calc(var(--sb) + 8px);padding:4px 6px}#tray i{width:50px;height:42px;font-size:8.5px}#gauge{top:calc(50% + 48px)}}
 @media (max-width:640px){#orders{width:150px}#rateBox{display:none!important}}

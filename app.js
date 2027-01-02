@@ -131,7 +131,7 @@ function cover(id) {
   if (G[id] && G[id].img) return `<img class="cimg" src="${esc(G[id].img)}" alt="">`;
   if (id === 'oilrot') return '<img class="cimg" src="oilrot/cover.jpg?v=1" alt="">';   // OILROT: oyunun öz kadrı (neft mədəni, gecə, alov)
   if (id === 'gol') return '<img class="cimg" src="gol/cover.jpg?v=1" alt="">';
-  if (id === 'kofe') return '<img class="cimg" src="kofe/cover.jpg?v=1" alt="">';   // Qəhvə Küçəsi: Blender-də çəkilmiş kadr (qəhvəxananın fasadı, daş küçə)   // Göl Qurudanlar: Blender-də çəkilmiş kadr (səhər dumanı, qamışlar, nasos stansiyası)
+  if (id === 'kofe') return '<img class="cimg" src="kofe/cover.jpg?v=2" alt="">';   // Qəhvə Küçəsi: Blender-də çəkilmiş kadr (qəhvəxananın fasadı, daş küçə)   // Göl Qurudanlar: Blender-də çəkilmiş kadr (səhər dumanı, qamışlar, nasos stansiyası)
   const u = 'c' + (uid0++), W = 400, H = 275;
   if (id === 'sahmat') {
     let sq = ''; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2) sq += `<rect x="${c * 50}" y="${r * 34.4}" width="50" height="34.4"/>`;
@@ -830,7 +830,7 @@ function openPlayer(id, suffix) {
     r.innerHTML = '<svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="10" rx="2.2"/><path d="M18.5 11v2"/></svg><b>Telefonu yana çevirin</b><span>Bu oyunun səhnəsi enlidir, yana çevriləndə daha böyük görünür.</span><button class="btn ghost xs" type="button">Belə davam et</button>';
     r.querySelector('button').onclick = () => r.remove(); el.appendChild(r);
   }
-  document.body.appendChild(el); document.body.classList.add('playing');
+  document.body.appendChild(el); document.body.classList.add('playing'); window.scrollTo(0, 0);
   { const f = el.querySelector('iframe'), pb = () => { if (f.isConnected) document.documentElement.style.setProperty('--pbh', Math.round(f.getBoundingClientRect().top) + 'px'); }; new ResizeObserver(pb).observe(f); pb(); }   // bildirişlər üst zolağın altında dursun
   const loaded = () => { const l = el.querySelector('.pload'); if (l) l.remove(); };
   turnReady.then(() => { const f = el.querySelector('iframe'); if (!el.isConnected) return; f.addEventListener('load', loaded); setTimeout(loaded, 20000); f.contentWindow.location.replace(new URL(f.dataset.src, location.href.split('#')[0])); });

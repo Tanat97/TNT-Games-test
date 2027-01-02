@@ -16,7 +16,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=3';
+const V = '?v=4';
 const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
 const lit = v => v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace('.', ',') + ' min L' : Math.round(v).toLocaleString('az').replace(/\u00a0/g, ' ') + ' L';
 const mmss = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
@@ -558,7 +558,7 @@ let vm = {};
 function setupViewModel() {
   const add = (name, pos, rot) => { const o = clone(name); o.position.set(...pos); o.rotation.set(...rot); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = false; } }); o.visible = false; vmCam.add(o); return o; };
   vm.bucket = add('VBucket', [0.34, -0.46, -0.78], [0.25, 0.3, 0]); vm.bucket.scale.setScalar(0.62); vm.water = part(vm.bucket, 'VBucket_Water');
-  vm.hand = add('VHandPump', [0.34, -0.6, -0.7], [0.3, 0, -0.15]); vm.hand.scale.setScalar(0.8); vm.handle = part(vm.hand, 'VHandPump_Handle');
+  vm.hand = add('VHandPump', [0.3, -0.56, -0.82], [0.15, 0, 0.22]); vm.hand.scale.setScalar(0.6); vm.handle = part(vm.hand, 'VHandPump_Handle');
   vm.noz = add('VNozzle', [0.3, -0.36, -0.55], [0.08, PI + 0.12, 0]);
   vm.nozPaint = []; vm.noz.traverse(m => { if (m.isMesh && m.material && m.material.name === 'M_Paint') { m.material = m.material.clone(); vm.nozPaint.push(m.material); } });
   vm.tier = -1;
@@ -571,7 +571,7 @@ function syncViewModel(dt, t) {
   me.use = Math.max(0, Math.min(1, me.use + (useOn ? dt * 6 : -dt * 4)));
   const b = Math.sin(me.bob) * 0.015, b2 = Math.abs(Math.cos(me.bob)) * 0.012, u = me.use;
   if (S.tool === 0) { const dip = u * (0.5 + 0.5 * Math.sin(t * 7)); vm.bucket.position.set(0.34 + b, -0.46 + b2 - dip * 0.16, -0.78 - dip * 0.1); vm.bucket.rotation.set(0.25 + dip * 0.9, 0.3, 0); if (vm.water) { const f = me.tw + me.tm > 0 ? Math.min(1, (me.tw + me.tm) / cap()) : 0; vm.water.visible = f > 0.02; vm.water.position.y = 0.04 + f * 0.24; vm.water.material.color.set(me.tm > me.tw ? 0x4a3a22 : 0x4a7060); } }
-  else if (S.tool === 1) { vm.hand.position.set(0.34 + b, -0.6 + b2, -0.7); if (vm.handle) vm.handle.position.y = 0.64 + (u ? (0.5 + 0.5 * Math.sin(t * 9)) * 0.14 : 0.1) - 0.64 + 0.64; }
+  else if (S.tool === 1) { vm.hand.position.set(0.3 + b, -0.56 + b2, -0.82); if (vm.handle) vm.handle.position.set(0, 0.64 + (u ? (0.5 + 0.5 * Math.sin(t * 9)) * 0.14 : 0.02), 0); }
   else { const j = u * 0.006 * Math.sin(t * 60); vm.noz.position.set(0.3 + b + j, -0.36 + b2 + j, -0.55 + u * 0.04); }
 }
 

@@ -16,7 +16,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const PI = Math.PI;
 const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && innerWidth < 1000);
 document.body.classList.toggle('touch', TOUCH);
-const V = '?v=2';
+const V = '?v=3';
 const money = v => Math.floor(v).toLocaleString('az').replace(/\u00a0/g, ' ');
 const lit = v => v >= 10000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace('.', ',') + ' min L' : Math.round(v).toLocaleString('az').replace(/\u00a0/g, ' ') + ' L';
 const mmss = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
@@ -228,8 +228,8 @@ const waterU = {
   uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color(0xffe0b0) }, uFog: { value: FOG.clone() }, uFogD: { value: 0.0055 },
   uGrid: { value: new THREE.Vector4(F.X0, F.Z0, F.D, F.N) }
 };
-const WATER_VS = `varying vec3 vW;
-void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const WATER_VS = `uniform float uLevel; varying vec3 vW;
+void main(){ vec4 w = modelMatrix * vec4(position.x, uLevel, position.z, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;   // su səthi səviyyənin hündürlüyündə (əvvəl y=0-da qalırdı, dayaz yerlərdə torpağın altında gizlənirdi)
 const WATER_FS = `uniform sampler2D tN, tBed, tLab, tEnv; uniform float uTime, uClean, uLevel, uBasin, uFogD; uniform vec3 uSun, uSunCol, uFog; uniform vec4 uGrid;
 varying vec3 vW;
 void main(){
@@ -247,16 +247,16 @@ void main(){
   vec3 R = reflect(-Vd, n); R.y = abs(R.y);
   vec2 ruv = vec2(atan(R.z, R.x) / 6.2831853 + 0.5, asin(clamp(R.y, -1.0, 1.0)) / 3.14159265 + 0.5);
   vec3 refl = texture2D(tEnv, ruv).rgb;
-  vec3 deep = mix(vec3(0.05, 0.11, 0.08), vec3(0.02, 0.12, 0.17), uClean);
-  vec3 shallow = mix(vec3(0.2, 0.16, 0.09), vec3(0.12, 0.32, 0.34), uClean);
-  float dk = 1.0 - exp(-depth * (1.9 - uClean * 0.9));
+  vec3 deep = mix(vec3(0.05, 0.17, 0.16), vec3(0.03, 0.17, 0.23), uClean);        // göl rəngi: dayaz yerdə də su kimi görünsün (əvvəl qəhvəyi idi, lil kimi görünürdü)
+  vec3 shallow = mix(vec3(0.13, 0.27, 0.23), vec3(0.15, 0.36, 0.38), uClean);
+  float dk = 1.0 - exp(-depth * (2.6 - uClean * 1.2));
   vec3 body = mix(shallow, deep, dk);
   float spec = pow(max(dot(R, uSun), 0.0), 240.0) * 4.0;
-  vec3 col = mix(body, refl, 0.22 + fres * 0.65) + uSunCol * spec;
+  vec3 col = mix(body, refl, 0.3 + fres * 0.6) + uSunCol * spec;
   float foamN = texture2D(tN, vW.xz * 0.6 + uTime * 0.04).z;
   float foam = (1.0 - smoothstep(0.0, 0.09, depth)) * smoothstep(0.55, 0.9, foamN + 0.3);
   col = mix(col, vec3(0.82, 0.8, 0.7), foam * 0.55);
-  float alpha = clamp(0.55 + dk * 0.6 + fres * 0.4, 0.0, 1.0) * smoothstep(0.0, 0.035, depth);
+  float alpha = clamp(0.78 + dk * 0.3 + fres * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.05, depth);
   float fd = length(vW - cameraPosition); float ff = 1.0 - exp(-uFogD * uFogD * fd * fd);
   col = mix(col, uFog, ff);
   gl_FragColor = vec4(col, alpha);
